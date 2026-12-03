@@ -460,6 +460,27 @@ function applyProfileEditAccess(frame){
   (switcher.closest('label')??switcher).hidden=true;
  }
 }
+let homeProfiles={},homeProfileRevision=-1;
+function drawHomeProfilePhotos(frame){
+ for(const button of frame.querySelectorAll('.hero [data-family-profile]')){
+  const photo=homeProfiles[button.dataset.familyProfile]?.photo;
+  const image=button.querySelector(':scope > .wilkzeit-home-avatar');
+  if(typeof photo!=='string'||!/^data:image\/webp;base64,[A-Za-z0-9+/=]+$/.test(photo)){
+   image?.remove();
+   continue;
+  }
+  if(image?.getAttribute('src')===photo)continue;
+  const avatar=image??frame.createElement('img');
+  avatar.className='wilkzeit-home-avatar';
+  avatar.alt='';
+  avatar.width=30;
+  avatar.height=30;
+  avatar.hidden=false;
+  avatar.onerror=()=>{avatar.hidden=true};
+  avatar.src=photo;
+  if(!image)button.prepend(avatar);
+ }
+}
 function drawOnlineRings(){
  syncProfilePush();
  for(const row of document.querySelectorAll('#family-list [data-member-name]')){
@@ -467,6 +488,7 @@ function drawOnlineRings(){
  }
  const frame=familyApp.contentDocument;
  if(!frame)return;
+ drawHomeProfilePhotos(frame);
  applyProfileEditAccess(frame);
  installPrintButtons(frame);
  for(const button of frame.querySelectorAll('button, [role="button"]')){
@@ -489,6 +511,7 @@ function watchProfileRings(){
  const style=frame.createElement('style');
  style.textContent=".family-avatar.wilkzeit-online{outline:3px solid #22a653;outline-offset:3px}.wilkzeit-online-dot{display:inline-block;width:.55em;height:.55em;margin-inline-start:.5em;vertical-align:.08em;border-radius:50%;background:#168a40;box-shadow:0 0 0 0 #22a65370;animation:wilkzeit-online-pulse 1.8s ease-out infinite}\n@keyframes wilkzeit-online-pulse{75%,100%{box-shadow:0 0 0 .35em #22a65300}}\n@media(prefers-reduced-motion:reduce){.wilkzeit-online-dot{animation:none}}";
  style.textContent+='\n'+document.querySelector('#wilkzeit-touch-style').textContent;
+ style.textContent+='\n.wilkzeit-home-avatar{width:30px;height:30px;margin-inline-end:.3em;flex:none;vertical-align:middle;border-radius:50%;object-fit:cover}.wilkzeit-home-avatar[hidden]{display:none}';
  frame.head.append(style);
  profileObserver=new MutationObserver(drawOnlineRings);
  profileObserver.observe(frame.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open']});
@@ -520,9 +543,17 @@ async function request(path,body,token,method='POST'){
 }
 window.wilkzeitData=async function(area,payload){
  if(!checkIdle(false)||!['section','gallery'].includes(area))throw new Error('Zugriff nicht verfügbar');
- const response=await request('/rest/v1/rpc/wilkzeit_'+area+'_sync',payload,accessToken);
+ const token=accessToken;
+ const response=await request('/rest/v1/rpc/wilkzeit_'+area+'_sync',payload,token);
  if(!response.ok)throw new Error('Speicherung gerade nicht erreichbar');
- return response.json();
+ const result=await response.json();
+ if(token===accessToken&&area==='section'&&payload?.p_section==='profiles'&&Number.isInteger(result?.revision)&&result.revision>=homeProfileRevision){
+  homeProfileRevision=result.revision;
+  homeProfiles=result.payload??{};
+  const frame=familyApp.contentDocument;
+  if(frame)drawHomeProfilePhotos(frame);
+ }
+ return result;
 };
 window.wilkzeitChat=async function(payload){
  if(!checkIdle(false))throw new Error('Nicht angemeldet');
@@ -641,6 +672,8 @@ loginForm.addEventListener('submit',async event=>{
 function signOut(message=''){
  activeProfileName='';
  editableProfiles.clear();
+ homeProfiles={};
+ homeProfileRevision=-1;
  forgetFamilySession();
  const token=accessToken;
  const pending=presenceRequest;
