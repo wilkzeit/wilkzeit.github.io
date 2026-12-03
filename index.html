@@ -773,14 +773,15 @@ async function openFamilySession(token,deadline,expiresAt){
   const profiles=await result.json();
   const own=profiles.find(item=>item.own_profile&&item.login_enabled);
   if(!own)return false;
-  const appResponse=await fetch(project+'/storage/v1/object/authenticated/wilkzeit-app/familie.html',{
-   headers:{apikey:publicKey,Authorization:'Bearer '+token},cache:'no-store',signal:AbortSignal.timeout(15000)
-  });
+  const [appResponse,editResponse]=await Promise.all([
+   fetch(project+'/storage/v1/object/authenticated/wilkzeit-app/familie.html',{
+    headers:{apikey:publicKey,Authorization:'Bearer '+token},cache:'no-store',signal:AbortSignal.timeout(15000)
+   }),
+   request('/rest/v1/rpc/wilkzeit_editable_profiles',{},token)
+  ]);
   if(!appResponse.ok)throw new Error('Family app unavailable');
-  const app=await appResponse.text();
-  const editResponse=await request('/rest/v1/rpc/wilkzeit_editable_profiles',{},token);
   if(!editResponse.ok)throw new Error('Profile permissions unavailable');
-  const allowedProfiles=await editResponse.json();
+  const [app,allowedProfiles]=await Promise.all([appResponse.text(),editResponse.json()]);
   if(!app.startsWith('<!doctype html>')&&!app.startsWith('<!DOCTYPE html>'))throw new Error('Unexpected family app');
   if(Date.now()>=Math.min(deadline,expiresAt))return false;
   accessToken=token;
