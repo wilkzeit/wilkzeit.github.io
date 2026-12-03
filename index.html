@@ -99,7 +99,23 @@ input{min-width:0;border:1px solid #d7c8e9;border-radius:12px;padding:11px;backg
   <label>Passwort<input type="password" name="password" required autocomplete="current-password"></label>
   <button class="primary">Anmelden</button>
  </form>
+ <button class="secondary" id="forgot-password" type="button">Passwort vergessen?</button>
+ <form class="login" id="recovery-form" hidden>
+  <label>E-Mail<input type="email" name="email" required autocomplete="email"></label>
+  <button class="primary">Link anfordern</button>
+  <button class="secondary" id="back-to-login" type="button">Zur Anmeldung</button>
+ </form>
  <p class="status" id="login-status" role="status"></p>
+</dialog>
+<dialog id="set-password" aria-labelledby="set-password-title">
+ <form method="dialog" class="dialog-actions"><button class="secondary">Abbrechen</button></form>
+ <h2 id="set-password-title">Passwort festlegen</h2>
+ <form class="login" id="set-password-form">
+  <label>Neues Passwort (mindestens 8 Zeichen)<input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
+  <label>Passwort wiederholen<input name="confirmation" type="password" required minlength="8" autocomplete="new-password"></label>
+  <button class="primary">Passwort speichern</button>
+ </form>
+ <p class="status" id="set-password-status" role="status"></p>
 </dialog>
 <script>
 const palette={
@@ -389,9 +405,9 @@ function syncPresence(){
 }
 familyApp.addEventListener('load',watchProfileRings);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncPresence()});
-async function request(path,body,token){
+async function request(path,body,token,method='POST'){
  return fetch(project+path,{
-  method:'POST',
+  method,
   headers:{apikey:publicKey,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},
   body:JSON.stringify(body),
   signal:AbortSignal.timeout(15000)
@@ -410,7 +426,7 @@ window.wilkzeitChat=async function(payload){
  return response.json();
 };
 login.addEventListener('cancel',event=>{
- if(loginForm.querySelector('button').disabled)event.preventDefault();
+ if(loginForm.querySelector('button').disabled||recoveryForm.querySelector('button').disabled)event.preventDefault();
 });
 loginForm.addEventListener('submit',async event=>{
  event.preventDefault();
@@ -491,6 +507,94 @@ function signOut(message=''){
  enter.focus();
 }
 document.querySelector('#logout').addEventListener('click',()=>signOut());
+const forgotPassword=document.querySelector('#forgot-password');
+const recoveryForm=document.querySelector('#recovery-form');
+const passwordDialog=document.querySelector('#set-password');
+const passwordForm=document.querySelector('#set-password-form');
+const passwordStatus=document.querySelector('#set-password-status');
+let passwordToken;
+function showRecovery(show){
+ loginForm.hidden=forgotPassword.hidden=show;
+ recoveryForm.hidden=!show;
+ status.textContent='';
+ if(show){
+  recoveryForm.elements.email.value=loginForm.elements.email.value;
+  recoveryForm.elements.email.focus();
+ }else if(login.open)loginForm.elements.email.focus();
+}
+forgotPassword.addEventListener('click',()=>showRecovery(true));
+document.querySelector('#back-to-login').addEventListener('click',()=>showRecovery(false));
+login.addEventListener('close',()=>showRecovery(false));
+recoveryForm.addEventListener('submit',async event=>{
+ event.preventDefault();
+ const buttons=Array.from(login.querySelectorAll('button'));
+ buttons.forEach(button=>button.disabled=true);
+ status.textContent='Link wird angefordert …';
+ try{
+  const response=await request('/auth/v1/recover',{email:recoveryForm.elements.email.value.trim()});
+  status.textContent=response.ok
+   ?'Wenn zu dieser Adresse ein Konto existiert, erhältst du eine E-Mail mit einem Link.'
+   :response.status===429?'Bitte warte kurz, bevor du erneut einen Link anforderst.':'Der Link konnte gerade nicht angefordert werden. Versuch es später noch einmal.';
+ }catch{
+  status.textContent='Keine Verbindung. Versuch es noch einmal.';
+ }finally{
+  buttons.forEach(button=>button.disabled=false);
+ }
+});
+passwordDialog.addEventListener('close',()=>{
+ passwordToken=undefined;
+ passwordForm.reset();
+});
+passwordForm.addEventListener('submit',async event=>{
+ event.preventDefault();
+ const {password,confirmation}=passwordForm.elements;
+ if(password.value!==confirmation.value){
+  passwordStatus.textContent='Die Passwörter stimmen nicht überein.';
+  confirmation.focus();
+  return;
+ }
+ const token=passwordToken;
+ if(!token)return;
+ const buttons=Array.from(passwordDialog.querySelectorAll('button'));
+ buttons.forEach(button=>button.disabled=true);
+ passwordStatus.textContent='Passwort wird gespeichert …';
+ try{
+  const response=await request('/auth/v1/user',{password:password.value},token,'PUT');
+  if(!response.ok){
+   const problem=await response.json().catch(()=>({}));
+   passwordStatus.textContent=response.status===401||response.status===403
+    ?'Der Link ist ungültig oder abgelaufen. Fordere einen neuen Link an.'
+    :problem.code==='weak_password'?'Wähle ein stärkeres Passwort.'
+    :problem.code==='same_password'?'Wähle ein anderes Passwort als bisher.'
+    :'Das Passwort konnte nicht gespeichert werden. Versuch es noch einmal.';
+   return;
+  }
+  passwordDialog.close();
+  request('/auth/v1/logout?scope=local',{},token).catch(()=>{});
+  login.showModal();
+  status.textContent='Dein Passwort wurde gespeichert. Du kannst dich jetzt anmelden.';
+ }catch{
+  passwordStatus.textContent='Keine Verbindung. Versuch es noch einmal.';
+ }finally{
+  buttons.forEach(button=>button.disabled=false);
+ }
+});
+passwordDialog.addEventListener('cancel',event=>{
+ if(passwordForm.querySelector('button').disabled)event.preventDefault();
+});
+const authLink=new URLSearchParams(location.hash.slice(1));
+if(authLink.has('access_token')||authLink.has('error')||authLink.has('error_code')){
+ history.replaceState(null,'',location.pathname+location.search);
+ const type=authLink.get('type');
+ if((type==='recovery'||type==='invite')&&authLink.get('access_token')){
+  passwordToken=authLink.get('access_token');
+  passwordDialog.showModal();
+ }else{
+  login.showModal();
+  showRecovery(true);
+  status.textContent='Dieser Link ist ungültig oder abgelaufen. Hier kannst du einen neuen Link anfordern.';
+ }
+}
 </script>
 </body>
 </html>
