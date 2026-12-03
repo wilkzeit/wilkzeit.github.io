@@ -556,6 +556,39 @@ async function deleteCalendarEntry(select,button,status){
   button.disabled=!select.value;
  }
 }
+let chatScrollTop=0,chatFollowsLatest=true;
+const chatScrollBound=new WeakSet();
+function installChatScrolling(frame){
+ const form=frame.querySelector('main form#chat');
+ const card=form?.closest('.card');
+ if(!card)return;
+ const rows=[...new Set(Array.from(card.querySelectorAll('.chat-message-head'),head=>head.closest('.item')).filter(Boolean))];
+ let scroller=card.querySelector('[data-wilkzeit-chat-scroll]');
+ if(!scroller&&rows.length){
+  const parent=rows[0].parentElement;
+  if(parent!==card&&!parent.contains(form)&&rows.every(row=>row.parentElement===parent))scroller=parent;
+  else{
+   scroller=frame.createElement('div');
+   rows[0].before(scroller);
+   scroller.append(...rows);
+  }
+  scroller.dataset.wilkzeitChatScroll='';
+  scroller.tabIndex=0;
+  scroller.setAttribute('role','region');
+  scroller.setAttribute('aria-label','Chatverlauf');
+ }
+ if(!scroller)return;
+ if(!chatScrollBound.has(scroller)){
+  chatScrollBound.add(scroller);
+  scroller.addEventListener('scroll',()=>{
+   chatScrollTop=scroller.scrollTop;
+   chatFollowsLatest=scroller.scrollHeight-scroller.clientHeight-scroller.scrollTop<30;
+  },{passive:true});
+  scroller.scrollTop=chatFollowsLatest?scroller.scrollHeight:chatScrollTop;
+ }else if(chatFollowsLatest&&scroller.scrollHeight-scroller.clientHeight-scroller.scrollTop>1){
+  scroller.scrollTop=scroller.scrollHeight;
+ }
+}
 function drawOnlineRings(){
  syncProfilePush();
  for(const row of document.querySelectorAll('#family-list [data-member-name]')){
@@ -567,6 +600,7 @@ function drawOnlineRings(){
  applyProfileEditAccess(frame);
  installPrintButtons(frame);
  showCalendarDelete(frame);
+ installChatScrolling(frame);
  frame.defaultView?.wilkzeitUpdateUpcoming?.();
  for(const button of frame.querySelectorAll('button, [role="button"]')){
   setOnlineDot(button,button.textContent.trim());
@@ -589,6 +623,7 @@ function watchProfileRings(){
  style.textContent=".family-avatar.wilkzeit-online{outline:3px solid #22a653;outline-offset:3px}.wilkzeit-online-dot{display:inline-block;width:.55em;height:.55em;margin-inline-start:.5em;vertical-align:.08em;border-radius:50%;background:#168a40;box-shadow:0 0 0 0 #22a65370;animation:wilkzeit-online-pulse 1.8s ease-out infinite}\n@keyframes wilkzeit-online-pulse{75%,100%{box-shadow:0 0 0 .35em #22a65300}}\n@media(prefers-reduced-motion:reduce){.wilkzeit-online-dot{animation:none}}";
  style.textContent+='\n'+document.querySelector('#wilkzeit-touch-style').textContent;
  style.textContent+='\n.wilkzeit-home-avatar{width:30px;height:30px;margin-inline-end:.3em;flex:none;vertical-align:middle;border-radius:50%;object-fit:cover}.wilkzeit-home-avatar[hidden]{display:none}';
+ style.textContent+='\n[data-wilkzeit-chat-scroll]{max-height:clamp(150px,43dvh,420px);overflow-y:auto;overscroll-behavior-y:contain;overflow-wrap:anywhere;margin-block:8px;padding-inline-end:4px}';
  frame.head.append(style);
  profileObserver=new MutationObserver(drawOnlineRings);
  profileObserver.observe(frame.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open']});
@@ -761,6 +796,8 @@ loginForm.addEventListener('submit',async event=>{
  }
 });
 function signOut(message=''){
+ chatScrollTop=0;
+ chatFollowsLatest=true;
  activeProfileName='';
  calendarOwner='';
  calendarSnapshot=undefined;
