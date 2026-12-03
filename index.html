@@ -289,6 +289,12 @@ async function request(path,body,token){
   signal:AbortSignal.timeout(15000)
  });
 }
+window.wilkzeitData=async function(area,payload){
+ if(!accessToken||!['section','gallery'].includes(area))throw new Error('Zugriff nicht verfügbar');
+ const response=await request('/rest/v1/rpc/wilkzeit_'+area+'_sync',payload,accessToken);
+ if(!response.ok)throw new Error('Speicherung gerade nicht erreichbar');
+ return response.json();
+};
 window.wilkzeitChat=async function(payload){
  if(!accessToken)throw new Error('Nicht angemeldet');
  const response=await request('/rest/v1/rpc/wilkzeit_chat_sync',payload,accessToken);
