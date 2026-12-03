@@ -714,7 +714,7 @@ function decorateGallery(frame){
    const field=frame.createElement(tag);
    field.name=name;
    field.maxLength=maxLength;
-   if(tag==='textarea')field.rows=2;
+   if(tag==='textarea')field.rows=3;
    wrapper.append(field);
    fields.append(wrapper);
   }
@@ -826,6 +826,7 @@ function watchProfileRings(){
  style.textContent+='\nbutton.wilkzeit-gallery-zoom{display:block;width:100%;padding:0;border:0;border-radius:0;background:transparent;cursor:zoom-in}button.wilkzeit-gallery-zoom:focus-visible{outline:2px solid #8959c4;outline-offset:-3px}';
  style.textContent+='\n[data-gallery-delete]{margin-top:8px;display:grid;gap:4px;justify-items:start}[data-gallery-delete] button{font-size:.875rem}';
  style.textContent+='\nbutton[data-family-profiles-shortcut]{display:inline-grid;place-items:center;min-width:28px;min-height:44px;padding:0;border:0;border-radius:8px;background:transparent;color:inherit;font:inherit;vertical-align:middle;cursor:pointer}button[data-family-profiles-shortcut]:focus-visible{outline:2px solid #8959c4}';
+ style.textContent+='\nform#upload textarea[name=galleryCaption]{display:block;box-sizing:border-box;min-height:6rem;line-height:1.45;resize:vertical;overflow:auto}';
  frame.head.append(style);
  profileObserver=new MutationObserver(drawOnlineRings);
  profileObserver.observe(frame.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open','aria-current']});
