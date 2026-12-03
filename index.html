@@ -324,6 +324,48 @@ familyApp.addEventListener('load',()=>{
 document.addEventListener('visibilitychange',checkIdle);
 window.addEventListener('pageshow',checkIdle);
 window.addEventListener('focus',checkIdle);
+let presenceTimer, presenceRequest, profileObserver;
+let onlineNames=new Set();
+function drawOnlineRings(){
+ const frame=familyApp.contentDocument;
+ if(!frame)return;
+ for(const heading of frame.querySelectorAll('.family-profile-heading')){
+  const avatar=heading.querySelector('.family-avatar');
+  const name=heading.querySelector('h2')?.textContent.trim();
+  if(!avatar)continue;
+  const online=onlineNames.has(name);
+  avatar.classList.toggle('wilkzeit-online',online);
+  if(online)avatar.title=name+' ist online';
+  else avatar.removeAttribute('title');
+ }
+}
+function watchProfileRings(){
+ profileObserver?.disconnect();
+ const frame=familyApp.contentDocument;
+ if(!accessToken||!frame?.head)return;
+ const style=frame.createElement('style');
+ style.textContent='.family-avatar.wilkzeit-online{outline:3px solid #22a653;outline-offset:3px}';
+ frame.head.append(style);
+ profileObserver=new MutationObserver(drawOnlineRings);
+ profileObserver.observe(frame.body,{childList:true,subtree:true});
+ drawOnlineRings();
+}
+function syncPresence(){
+ if(!checkIdle(false)||presenceRequest)return;
+ const token=accessToken;
+ const pending=request('/rest/v1/rpc/wilkzeit_presence_sync',{leave_session:false},token)
+  .then(async response=>response.ok?await response.json():[])
+  .catch(()=>[])
+  .then(names=>{
+   if(accessToken!==token)return;
+   onlineNames=new Set(Array.isArray(names)?names:[]);
+   drawOnlineRings();
+  })
+  .finally(()=>{if(presenceRequest===pending)presenceRequest=undefined});
+ presenceRequest=pending;
+}
+familyApp.addEventListener('load',watchProfileRings);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncPresence()});
 async function request(path,body,token){
  return fetch(project+path,{
   method:'POST',
@@ -380,6 +422,8 @@ loginForm.addEventListener('submit',async event=>{
   idleDeadline=Date.now()+inactivityLimit;
   checkIdle();
   familyApp.srcdoc=app;
+  syncPresence();
+  presenceTimer=setInterval(syncPresence,25000);
   expiryTimer=setTimeout(()=>document.querySelector('#logout').click(),Math.max(0,Number(session.expires_in??3600))*1000);
   document.querySelector('#family-title').textContent='Hallo, '+own.display_name+'!';
   const list=document.querySelector('#family-list');
@@ -399,7 +443,16 @@ loginForm.addEventListener('submit',async event=>{
  }
 });
 function signOut(message=''){
- if(accessToken)request('/auth/v1/logout?scope=local',{},accessToken).catch(()=>{});
+ const token=accessToken;
+ const pending=presenceRequest;
+ if(token)Promise.resolve(pending)
+  .then(()=>request('/rest/v1/rpc/wilkzeit_presence_sync',{leave_session:true},token))
+  .catch(()=>{})
+  .then(()=>request('/auth/v1/logout?scope=local',{},token)).catch(()=>{});
+ presenceRequest=undefined;
+ clearInterval(presenceTimer);
+ profileObserver?.disconnect();
+ onlineNames.clear();
  accessToken=undefined;
  clearTimeout(expiryTimer);
  clearTimeout(idleTimer);
