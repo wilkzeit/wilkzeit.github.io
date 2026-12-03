@@ -391,7 +391,24 @@ document.addEventListener('visibilitychange',checkIdle);
 window.addEventListener('pageshow',checkIdle);
 window.addEventListener('focus',checkIdle);
 let presenceTimer, presenceRequest, profileObserver;
-let onlineNames=new Set();
+let onlineNames=new Set(), lastSeenByName=new Map();
+const presenceClock=new Intl.DateTimeFormat('de-DE',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Berlin'});
+function drawLastSeen(heading,name,online){
+ if(!['Patrick','Theresa','Desiree'].includes(name))return;
+ const dialog=heading.closest('dialog');
+ const label=Array.from(dialog.querySelectorAll('strong')).find(node=>node.textContent.trim()==='Zuletzt online:');
+ const row=label?.closest('p')??label?.parentElement;
+ if(!row)return;
+ const stamp=Date.parse(lastSeenByName.get(name));
+ const text=online?'Gerade online':Number.isFinite(stamp)?presenceClock.format(stamp):'Noch keine Aktivität erfasst';
+ let value=row.querySelector('[data-last-seen]');
+ if(!value){
+  value=row.ownerDocument.createElement('span');
+  value.dataset.lastSeen='';
+  row.replaceChildren(label,value);
+ }
+ if(value.textContent!==' '+text)value.textContent=' '+text;
+}
 function setOnlineDot(target,name){
  const dot=target.querySelector(':scope > .wilkzeit-online-dot');
  if(!onlineNames.has(name)){
@@ -890,6 +907,7 @@ function drawOnlineRings(){
   if(!avatar)continue;
   const online=onlineNames.has(name);
   avatar.classList.toggle('wilkzeit-online',online);
+  drawLastSeen(heading,name,online);
   if(online)avatar.title=name+' ist online';
   else avatar.removeAttribute('title');
  }
@@ -920,12 +938,13 @@ function watchProfileRings(){
 function syncPresence(){
  if(!checkIdle(false)||presenceRequest)return;
  const token=accessToken;
- const pending=request('/rest/v1/rpc/wilkzeit_presence_sync',{leave_session:false},token)
-  .then(async response=>response.ok?await response.json():[])
-  .catch(()=>[])
-  .then(names=>{
-   if(accessToken!==token)return;
-   onlineNames=new Set(Array.isArray(names)?names:[]);
+ const pending=request('/rest/v1/rpc/wilkzeit_presence_details',{leave_session:false},token)
+  .then(async response=>response.ok?await response.json():null)
+  .catch(()=>null)
+  .then(members=>{
+   if(accessToken!==token||!Array.isArray(members))return;
+   onlineNames=new Set(members.filter(member=>member.online).map(member=>member.name));
+   lastSeenByName=new Map(members.map(member=>[member.name,member.last_seen_at]));
    drawOnlineRings();
   })
   .finally(()=>{if(presenceRequest===pending)presenceRequest=undefined});
@@ -1140,7 +1159,7 @@ function signOut(message=''){
  const token=accessToken;
  const pending=presenceRequest;
  if(token)Promise.resolve(pending)
-  .then(()=>request('/rest/v1/rpc/wilkzeit_presence_sync',{leave_session:true},token))
+  .then(()=>request('/rest/v1/rpc/wilkzeit_presence_details',{leave_session:true},token))
   .catch(()=>{})
   .then(()=>request('/auth/v1/logout?scope=local',{},token)).catch(()=>{});
  presenceRequest=undefined;
@@ -1148,6 +1167,7 @@ function signOut(message=''){
  clearInterval(upcomingTimer);
  profileObserver?.disconnect();
  onlineNames.clear();
+ lastSeenByName.clear();
  accessToken=undefined;
  clearTimeout(expiryTimer);
  clearTimeout(idleTimer);
