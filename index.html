@@ -481,6 +481,80 @@ function drawHomeProfilePhotos(frame){
   if(!image)button.prepend(avatar);
  }
 }
+let calendarSnapshot, calendarOwner='', calendarDeleteBusy=false, calendarReturn=false, calendarDeleteMessage='';
+function rememberCalendar(result){
+ if(!Number.isInteger(result?.revision)||!Array.isArray(result.payload))return;
+ if(!calendarSnapshot||result.revision>=calendarSnapshot.revision)calendarSnapshot=result;
+}
+function showCalendarDelete(frame){
+ if(calendarDeleteBusy)return;
+ const main=frame.querySelector('main');
+ const heading=main?.querySelector('h1');
+ if(heading?.textContent.trim()!=='Kalender'||!calendarSnapshot)return;
+ const ownEntries=calendarSnapshot.payload.filter(item=>item[6]&&item[7]===calendarOwner);
+ let panel=main.querySelector('[data-calendar-delete]');
+ if(!ownEntries.length&&!calendarDeleteMessage){panel?.remove();return;}
+ if(panel?.dataset.revision===String(calendarSnapshot.revision))return;
+ const previous=panel?.querySelector('select')?.value;
+ panel?.remove();
+ panel=frame.createElement('section');
+ panel.dataset.calendarDelete='';
+ panel.dataset.revision=calendarSnapshot.revision;
+ const form=frame.createElement('form');
+ const select=frame.createElement('select');
+ select.setAttribute('aria-label','Eigener Kalendereintrag zum Löschen');
+ const placeholder=frame.createElement('option');
+ placeholder.value='';
+ placeholder.textContent='Eigener Termin auswählen';
+ select.append(placeholder);
+ for(const item of ownEntries.sort((a,b)=>String(a[3]).localeCompare(String(b[3])))){
+  const option=frame.createElement('option');
+  option.value=item[6];
+  option.textContent=String(item[3]??'').split('-').reverse().join('.')+' · '+item[2];
+  select.append(option);
+ }
+ select.value=ownEntries.some(item=>item[6]===previous)?previous:'';
+ const button=frame.createElement('button');
+ button.type='button';
+ button.textContent='Eintrag löschen';
+ button.disabled=!select.value||calendarDeleteBusy;
+ const status=frame.createElement('p');
+ status.setAttribute('role','status');
+ status.textContent=calendarDeleteMessage;
+ select.addEventListener('change',()=>{button.disabled=!select.value||calendarDeleteBusy});
+ button.addEventListener('click',()=>deleteCalendarEntry(select,button,status));
+ form.addEventListener('submit',event=>event.preventDefault());
+ if(ownEntries.length){form.append(select,button);panel.append(form);}
+ panel.append(status);
+ heading.after(panel);
+}
+async function deleteCalendarEntry(select,button,status){
+ if(!checkIdle()||calendarDeleteBusy||!select.value)return;
+ const id=select.value;
+ const label=select.selectedOptions[0].textContent;
+ if(!window.confirm('Kalendereintrag „'+label+'“ endgültig löschen?'))return;
+ const token=accessToken;
+ calendarDeleteBusy=button.disabled=select.disabled=true;
+ status.textContent='Eintrag wird gelöscht …';
+ try{
+  const snapshot=await window.wilkzeitData('section',{p_section:'calendar',p_revision:null,p_payload:null});
+  if(token!==accessToken)return;
+  const item=snapshot.payload?.find(entry=>entry[6]===id&&entry[7]===calendarOwner);
+  if(!item){status.textContent='Dieser Eintrag ist nicht mehr zum Löschen verfügbar.';return;}
+  const result=await window.wilkzeitData('section',{p_section:'calendar',p_revision:snapshot.revision,p_payload:snapshot.payload.filter(entry=>entry[6]!==id)});
+  if(token!==accessToken)return;
+  if(result.conflict){status.textContent='Der Kalender wurde gerade geändert. Versuche es erneut.';return;}
+  calendarDeleteMessage='Eintrag gelöscht.';
+  calendarReturn=true;
+  familyApp.srcdoc=familyApp.srcdoc;
+ }catch{
+  if(token===accessToken)status.textContent='Der Eintrag konnte nicht gelöscht werden. Versuche es erneut.';
+ }finally{
+  calendarDeleteBusy=false;
+  select.disabled=false;
+  button.disabled=!select.value;
+ }
+}
 function drawOnlineRings(){
  syncProfilePush();
  for(const row of document.querySelectorAll('#family-list [data-member-name]')){
@@ -491,6 +565,7 @@ function drawOnlineRings(){
  drawHomeProfilePhotos(frame);
  applyProfileEditAccess(frame);
  installPrintButtons(frame);
+ showCalendarDelete(frame);
  for(const button of frame.querySelectorAll('button, [role="button"]')){
   setOnlineDot(button,button.textContent.trim());
  }
@@ -515,6 +590,11 @@ function watchProfileRings(){
  frame.head.append(style);
  profileObserver=new MutationObserver(drawOnlineRings);
  profileObserver.observe(frame.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open']});
+ if(calendarReturn){
+  calendarReturn=false;
+  const calendarTab=Array.from(frame.querySelectorAll('nav button')).find(button=>button.textContent.trim().startsWith('Kalender'));
+  calendarTab?.click();
+ }
  drawOnlineRings();
 }
 function syncPresence(){
@@ -547,6 +627,11 @@ window.wilkzeitData=async function(area,payload){
  const response=await request('/rest/v1/rpc/wilkzeit_'+area+'_sync',payload,token);
  if(!response.ok)throw new Error('Speicherung gerade nicht erreichbar');
  const result=await response.json();
+ if(token===accessToken&&area==='section'&&payload?.p_section==='calendar'){
+  rememberCalendar(result);
+  const frame=familyApp.contentDocument;
+  if(frame&&!calendarDeleteBusy)showCalendarDelete(frame);
+ }
  if(token===accessToken&&area==='section'&&payload?.p_section==='profiles'&&Number.isInteger(result?.revision)&&result.revision>=homeProfileRevision){
   homeProfileRevision=result.revision;
   homeProfiles=result.payload??{};
@@ -620,6 +705,7 @@ async function openFamilySession(token,deadline,expiresAt){
   saveFamilySession();
   checkIdle();
   activeProfileName=own.display_name;
+  calendarOwner=own.slug;
   editableProfiles=new Set(allowedProfiles);
   familyApp.srcdoc=app.replace(/\bprofile\s*=\s*(['"])Patrick\1/,()=> 'profile='+JSON.stringify(own.display_name));
   syncPresence();
@@ -671,6 +757,10 @@ loginForm.addEventListener('submit',async event=>{
 });
 function signOut(message=''){
  activeProfileName='';
+ calendarOwner='';
+ calendarSnapshot=undefined;
+ calendarReturn=false;
+ calendarDeleteMessage='';
  editableProfiles.clear();
  homeProfiles={};
  homeProfileRevision=-1;
