@@ -365,6 +365,7 @@ function setOnlineDot(target,name){
  target.append(marker);
 }
 function drawOnlineRings(){
+ syncProfilePush();
  for(const row of document.querySelectorAll('#family-list [data-member-name]')){
   setOnlineDot(row,row.dataset.memberName);
  }
@@ -392,7 +393,7 @@ function watchProfileRings(){
  style.textContent+='\n'+document.querySelector('#wilkzeit-touch-style').textContent;
  frame.head.append(style);
  profileObserver=new MutationObserver(drawOnlineRings);
- profileObserver.observe(frame.body,{childList:true,subtree:true});
+ profileObserver.observe(frame.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open']});
  drawOnlineRings();
 }
 function syncPresence(){
@@ -486,6 +487,7 @@ async function openFamilySession(token,deadline,expiresAt){
   sessionExpiresAt=expiresAt;
   saveFamilySession();
   checkIdle();
+  activeProfileName=own.display_name;
   familyApp.srcdoc=app;
   syncPresence();
   presenceTimer=setInterval(syncPresence,25000);
@@ -535,6 +537,7 @@ loginForm.addEventListener('submit',async event=>{
  }
 });
 function signOut(message=''){
+ activeProfileName='';
  forgetFamilySession();
  const token=accessToken;
  const pending=presenceRequest;
@@ -636,6 +639,43 @@ passwordDialog.addEventListener('cancel',event=>{
 });
 const pushButton=document.querySelector('#push-toggle');
 const pushStatus=document.querySelector('#push-status');
+let activeProfileName='';
+function syncProfilePush(){
+ if(!activeProfileName)return;
+ const frame=familyApp.contentDocument;
+ const heading=frame?.querySelector('dialog[open] .family-profile-heading');
+ if(!heading)return;
+ const panel=heading.closest('dialog');
+ let section=panel.querySelector('[data-profile-push]');
+ if(heading.querySelector('h2')?.textContent.trim()!==activeProfileName){
+  section?.remove();
+  return;
+ }
+ if(!section){
+  section=frame.createElement('section');
+  section.dataset.profilePush='';
+  const title=frame.createElement('h3');
+  title.textContent='Benachrichtigungen';
+  const toggle=frame.createElement('button');
+  toggle.type='button';
+  toggle.className='secondary';
+  toggle.addEventListener('click',()=>pushButton.click());
+  const status=frame.createElement('p');
+  status.setAttribute('role','status');
+  section.append(title,toggle,status);
+  heading.after(section);
+ }
+ const toggle=section.querySelector('button');
+ const status=section.querySelector('[role="status"]');
+ if(toggle.textContent!==pushButton.textContent)toggle.textContent=pushButton.textContent;
+ if(toggle.disabled!==pushButton.disabled)toggle.disabled=pushButton.disabled;
+ toggle.setAttribute('aria-pressed',pushButton.getAttribute('aria-pressed'));
+ if(status.textContent!==pushStatus.textContent)status.textContent=pushStatus.textContent;
+}
+const profilePushObserver=new MutationObserver(syncProfilePush);
+profilePushObserver.observe(pushButton,{attributes:true,childList:true,subtree:true});
+profilePushObserver.observe(pushStatus,{childList:true,subtree:true});
+
 function pushSupported(){
  return 'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
 }
