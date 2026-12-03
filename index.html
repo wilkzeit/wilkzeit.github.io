@@ -66,6 +66,10 @@ input{min-width:0;border:1px solid #d7c8e9;border-radius:12px;padding:11px;backg
 @keyframes wilkzeit-online-pulse{75%,100%{box-shadow:0 0 0 .35em #22a65300}}
 @media(prefers-reduced-motion:reduce){.wilkzeit-online-dot{animation:none}}
 </style>
+<style id="wilkzeit-touch-style">
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input,textarea,[contenteditable]:not([contenteditable="false"]){-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+</style>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="./wilkzeit-192.png">
 <link rel="apple-touch-icon" href="./wilkzeit-192.png">
@@ -385,6 +389,7 @@ function watchProfileRings(){
  if(!accessToken||!frame?.head)return;
  const style=frame.createElement('style');
  style.textContent=".family-avatar.wilkzeit-online{outline:3px solid #22a653;outline-offset:3px}.wilkzeit-online-dot{display:inline-block;width:.55em;height:.55em;margin-inline-start:.5em;vertical-align:.08em;border-radius:50%;background:#168a40;box-shadow:0 0 0 0 #22a65370;animation:wilkzeit-online-pulse 1.8s ease-out infinite}\n@keyframes wilkzeit-online-pulse{75%,100%{box-shadow:0 0 0 .35em #22a65300}}\n@media(prefers-reduced-motion:reduce){.wilkzeit-online-dot{animation:none}}";
+ style.textContent+='\n'+document.querySelector('#wilkzeit-touch-style').textContent;
  frame.head.append(style);
  profileObserver=new MutationObserver(drawOnlineRings);
  profileObserver.observe(frame.body,{childList:true,subtree:true});
