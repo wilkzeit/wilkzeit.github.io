@@ -661,6 +661,24 @@ galleryPhotoDialog.addEventListener('close',()=>{
  if(accessToken&&galleryPhotoTrigger?.isConnected)galleryPhotoTrigger.focus();
  galleryPhotoTrigger=undefined;
 });
+async function deleteGalleryPhoto(entry,button,status){
+ if(!checkIdle()||button.disabled||!entry?.can_delete)return;
+ if(!window.confirm('Dieses Bild endgültig aus der Familiengalerie löschen?'))return;
+ const token=accessToken;
+ button.disabled=true;
+ try{
+  const response=await request('/rest/v1/rpc/wilkzeit_gallery_delete',{p_id:entry.id},token);
+  if(!response.ok||await response.json()!==true)throw new Error('Photo could not be deleted');
+  if(token!==accessToken)return;
+  galleryEntries=galleryEntries.filter(item=>item.id!==entry.id);
+  button.closest('figure')?.remove();
+  familyApp.srcdoc=familyApp.srcdoc;
+ }catch{
+  if(token===accessToken)status.textContent='Das Bild konnte nicht gelöscht werden. Versuch es erneut.';
+ }finally{
+  button.disabled=false;
+ }
+}
 function decorateGallery(frame){
  const form=frame.querySelector('main form#upload');
  if(form&&!form.querySelector('[data-gallery-fields]')){
@@ -710,6 +728,24 @@ function decorateGallery(frame){
   }
   zoom.setAttribute('aria-label',title?'Foto vergrößern: '+title:'Foto vergrößern');
   zoom.setAttribute('aria-haspopup','dialog');
+  let remove=caption.querySelector('[data-gallery-delete]');
+  if(entry?.can_delete&&entry.id){
+   if(!remove){
+    const actions=frame.createElement('div');
+    actions.dataset.galleryDelete='';
+    const button=frame.createElement('button');
+    button.type='button';
+    button.textContent='Bild löschen';
+    const status=frame.createElement('small');
+    status.setAttribute('role','status');
+    actions.append(button,status);
+    caption.append(actions);
+    remove=actions;
+   }
+   const deleteButton=remove.querySelector('button');
+   const deleteStatus=remove.querySelector('[role="status"]');
+   deleteButton.onclick=()=>deleteGalleryPhoto(entry,deleteButton,deleteStatus);
+  }else remove?.remove();
   for(const [kind,value,tag] of [['title',title,'h3'],['caption',entry?.caption??'','p']]){
    const className='wilkzeit-gallery-'+kind;
    let field=figure.querySelector('.'+className);
@@ -763,6 +799,7 @@ function watchProfileRings(){
  style.textContent+='\n[data-wilkzeit-chat-scroll]{max-height:clamp(150px,43dvh,420px);overflow-y:auto;overscroll-behavior-y:contain;overflow-wrap:anywhere;margin-block:8px;padding-inline-end:4px}';
  style.textContent+="\nmain .gallery .tile img.photo{width:100%;height:clamp(110px,32vw,160px);object-fit:contain;background:#7771}\nmain .gallery .tile figcaption > strong[hidden]{display:none!important}\n.wilkzeit-gallery-title{margin:0;padding:10px 12px 6px;font-size:1rem;overflow-wrap:anywhere}\n.wilkzeit-gallery-caption{margin:0 0 8px;white-space:pre-wrap;overflow-wrap:anywhere}\nform#upload [data-file-name]{display:none}\n[data-gallery-fields]{display:grid;gap:8px;flex:1 0 100%;min-width:0}\n[data-gallery-fields] label{display:grid;gap:4px}\n[data-gallery-fields] :is(input,textarea){width:100%;min-width:0;font:inherit;color:inherit;background:var(--card,#fff);border:1px solid var(--control-border,#d7c8e9);border-radius:12px;padding:8px 10px}\n";
  style.textContent+='\nbutton.wilkzeit-gallery-zoom{display:block;width:100%;padding:0;border:0;border-radius:0;background:transparent;cursor:zoom-in}button.wilkzeit-gallery-zoom:focus-visible{outline:2px solid #8959c4;outline-offset:-3px}';
+ style.textContent+='\n[data-gallery-delete]{margin-top:8px;display:grid;gap:4px;justify-items:start}[data-gallery-delete] button{font-size:.875rem}';
  frame.head.append(style);
  profileObserver=new MutationObserver(drawOnlineRings);
  profileObserver.observe(frame.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open','aria-current']});
