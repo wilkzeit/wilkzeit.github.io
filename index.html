@@ -65,6 +65,18 @@ input{min-width:0;border:1px solid #d7c8e9;border-radius:12px;padding:11px;backg
 .wilkzeit-online-dot{display:inline-block;width:.55em;height:.55em;margin-inline-start:.5em;vertical-align:.08em;border-radius:50%;background:#168a40;box-shadow:0 0 0 0 #22a65370;animation:wilkzeit-online-pulse 1.8s ease-out infinite}
 @keyframes wilkzeit-online-pulse{75%,100%{box-shadow:0 0 0 .35em #22a65300}}
 @media(prefers-reduced-motion:reduce){.wilkzeit-online-dot{animation:none}}
+#wilkzeit-print-page{display:none}
+@media print{
+ body.wilkzeit-printing{display:block;min-height:0;margin:0;padding:0;background:#fff;color:#000;font:11pt/1.45 system-ui,sans-serif}
+ body.wilkzeit-printing > :not(#wilkzeit-print-page){display:none!important}
+ body.wilkzeit-printing > #wilkzeit-print-page{display:block}
+ #wilkzeit-print-page h1{font-size:23pt}
+ #wilkzeit-print-page h2{font-size:17pt}
+ #wilkzeit-print-page h3{font-size:13pt}
+ #wilkzeit-print-page :is(h1,h2,h3){break-after:avoid}
+ #wilkzeit-print-page li{break-inside:avoid}
+ #wilkzeit-print-page .print-checklist{list-style:none;padding-inline-start:0}
+}
 </style>
 <style id="wilkzeit-touch-style">
 body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -121,6 +133,7 @@ input,textarea,[contenteditable]:not([contenteditable="false"]){-webkit-user-sel
  </form>
  <p class="status" id="set-password-status" role="status"></p>
 </dialog>
+<div id="wilkzeit-print-page"></div>
 <script>
 const palette={
  lila:['#dbb7fb','#9c6cce'],blau:['#b7dafa','#689ad3'],mint:['#bbedd6','#62b595'],
@@ -364,6 +377,74 @@ function setOnlineDot(target,name){
  marker.title='Online';
  target.append(marker);
 }
+const printPage=document.querySelector('#wilkzeit-print-page');
+function printFamilyContent(fragment){
+ printPage.replaceChildren(fragment);
+ document.body.classList.add('wilkzeit-printing');
+ window.print();
+}
+window.addEventListener('afterprint',()=>{
+ document.body.classList.remove('wilkzeit-printing');
+ printPage.replaceChildren();
+});
+function printRecipe(dialog){
+ const content=document.createDocumentFragment();
+ for(const field of dialog.querySelectorAll(':scope > h2, :scope > h3, :scope > p, :scope > ul, :scope > ol')){
+  content.append(document.importNode(field,true));
+ }
+ printFamilyContent(content);
+}
+function printShoppingList(frame){
+ const content=document.createDocumentFragment();
+ const title=document.createElement('h1');
+ title.textContent='Einkaufsliste';
+ content.append(title);
+ const groups=frame.querySelectorAll('main .list-group');
+ if(!groups.length){
+  const empty=document.createElement('p');
+  empty.textContent='Die Einkaufsliste ist leer.';
+  content.append(empty);
+ }
+ for(const group of groups){
+  const heading=document.createElement('h2');
+  heading.textContent=group.querySelector('h3')?.textContent??'';
+  const items=document.createElement('ul');
+  items.className='print-checklist';
+  for(const entry of group.querySelectorAll('input[data-list="shopping"]')){
+   const item=document.createElement('li');
+   item.textContent=(entry.checked?'☑ ':'☐ ')+entry.closest('label').textContent.trim();
+   items.append(item);
+  }
+  content.append(heading,items);
+  if(!items.children.length){
+   const empty=document.createElement('p');
+   empty.textContent='Keine Artikel.';
+   content.append(empty);
+  }
+ }
+ printFamilyContent(content);
+}
+function installPrintButtons(frame){
+ const recipe=frame.querySelector('#recipe-dialog');
+ const recipeActions=recipe?.querySelector('.recipe-close');
+ const shoppingForm=frame.querySelector('form#shopping');
+ if(recipeActions&&!recipeActions.querySelector('[data-print-recipe]')){
+  const button=frame.createElement('button');
+  button.type='button';
+  button.dataset.printRecipe='';
+  button.textContent='Rezept drucken';
+  button.addEventListener('click',()=>printRecipe(recipe));
+  recipeActions.prepend(button);
+ }
+ if(shoppingForm&&!shoppingForm.parentElement.querySelector('[data-print-shopping]')){
+  const button=frame.createElement('button');
+  button.type='button';
+  button.dataset.printShopping='';
+  button.textContent='Einkaufsliste drucken';
+  button.addEventListener('click',()=>printShoppingList(frame));
+  shoppingForm.after(button);
+ }
+}
 function drawOnlineRings(){
  syncProfilePush();
  for(const row of document.querySelectorAll('#family-list [data-member-name]')){
@@ -371,6 +452,7 @@ function drawOnlineRings(){
  }
  const frame=familyApp.contentDocument;
  if(!frame)return;
+ installPrintButtons(frame);
  for(const button of frame.querySelectorAll('button, [role="button"]')){
   setOnlineDot(button,button.textContent.trim());
  }
