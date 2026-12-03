@@ -95,6 +95,9 @@ input{min-width:0;border:1px solid #d7c8e9;border-radius:12px;padding:11px;backg
 #family-loading{display:none}
 .restoring-family :is(#intro,#family-view){display:none!important}
 .restoring-family #family-loading{display:block;color:var(--ink);font-weight:700;text-align:center}
+#gallery-photo-dialog{width:min(920px,calc(100% - 24px));padding:clamp(12px,3vw,24px)}
+#gallery-photo-dialog img{display:block;width:100%;max-height:68dvh;object-fit:contain;background:#7771;border-radius:12px}
+#gallery-photo-dialog p{white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:0}
 </style>
 <style id="wilkzeit-touch-style">
 body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -163,6 +166,12 @@ input,textarea,[contenteditable]:not([contenteditable="false"]){-webkit-user-sel
   <button class="primary">Passwort speichern</button>
  </form>
  <p class="status" id="set-password-status" role="status"></p>
+</dialog>
+<dialog id="gallery-photo-dialog" aria-labelledby="gallery-photo-title">
+ <form method="dialog" class="dialog-actions"><button class="secondary" autofocus>Schließen</button></form>
+ <h2 id="gallery-photo-title">Galeriebild</h2>
+ <img alt="">
+ <p hidden></p>
 </dialog>
 <div id="wilkzeit-print-page"></div>
 <script>
@@ -628,6 +637,30 @@ window.addEventListener('pagehide',()=>{
  if(accessToken)rememberFamilyTab(familyApp.contentDocument);
 });
 let galleryEntries=[],galleryDraft=null;
+const galleryPhotoDialog=document.querySelector('#gallery-photo-dialog');
+let galleryPhotoTrigger;
+function openGalleryPhoto(button){
+ if(!checkIdle()||galleryPhotoDialog.open)return;
+ const thumbnail=button.querySelector('img');
+ const src=thumbnail?.getAttribute('src');
+ if(!src)return;
+ const enlarged=galleryPhotoDialog.querySelector('img');
+ const figure=button.closest('figure');
+ const title=figure.querySelector('.wilkzeit-gallery-title')?.textContent;
+ const caption=figure.querySelector('.wilkzeit-gallery-caption')?.textContent;
+ galleryPhotoDialog.querySelector('h2').textContent=title||'Galeriebild';
+ enlarged.src=src;
+ const note=galleryPhotoDialog.querySelector('p');
+ note.textContent=caption??'';
+ note.hidden=!caption;
+ galleryPhotoTrigger=button;
+ galleryPhotoDialog.showModal();
+}
+galleryPhotoDialog.addEventListener('close',()=>{
+ galleryPhotoDialog.querySelector('img').removeAttribute('src');
+ if(accessToken&&galleryPhotoTrigger?.isConnected)galleryPhotoTrigger.focus();
+ galleryPhotoTrigger=undefined;
+});
 function decorateGallery(frame){
  const form=frame.querySelector('main form#upload');
  if(form&&!form.querySelector('[data-gallery-fields]')){
@@ -666,6 +699,17 @@ function decorateGallery(frame){
   const title=rawTitle&&!/\.(?:jpe?g|png|gif|webp|heic|heif|avif|bmp|tiff?)$/i.test(rawTitle)?rawTitle:'';
   if(legacyTitle)legacyTitle.hidden=true;
   image.alt=title;
+  let zoom=image.closest('button.wilkzeit-gallery-zoom');
+  if(!zoom){
+   zoom=frame.createElement('button');
+   zoom.type='button';
+   zoom.className='wilkzeit-gallery-zoom';
+   image.before(zoom);
+   zoom.append(image);
+   zoom.addEventListener('click',()=>openGalleryPhoto(zoom));
+  }
+  zoom.setAttribute('aria-label',title?'Foto vergrößern: '+title:'Foto vergrößern');
+  zoom.setAttribute('aria-haspopup','dialog');
   for(const [kind,value,tag] of [['title',title,'h3'],['caption',entry?.caption??'','p']]){
    const className='wilkzeit-gallery-'+kind;
    let field=figure.querySelector('.'+className);
@@ -673,7 +717,7 @@ function decorateGallery(frame){
    if(!field){
     field=frame.createElement(tag);
     field.className=className;
-    if(kind==='title')image.before(field);
+    if(kind==='title')zoom.before(field);
     else caption.prepend(field);
    }
    if(field.textContent!==value)field.textContent=value;
@@ -718,6 +762,7 @@ function watchProfileRings(){
  style.textContent+='\n.wilkzeit-home-avatar{width:30px;height:30px;margin-inline-end:.3em;flex:none;vertical-align:middle;border-radius:50%;object-fit:cover}.wilkzeit-home-avatar[hidden]{display:none}';
  style.textContent+='\n[data-wilkzeit-chat-scroll]{max-height:clamp(150px,43dvh,420px);overflow-y:auto;overscroll-behavior-y:contain;overflow-wrap:anywhere;margin-block:8px;padding-inline-end:4px}';
  style.textContent+="\nmain .gallery .tile img.photo{width:100%;height:clamp(110px,32vw,160px);object-fit:contain;background:#7771}\nmain .gallery .tile figcaption > strong[hidden]{display:none!important}\n.wilkzeit-gallery-title{margin:0;padding:10px 12px 6px;font-size:1rem;overflow-wrap:anywhere}\n.wilkzeit-gallery-caption{margin:0 0 8px;white-space:pre-wrap;overflow-wrap:anywhere}\nform#upload [data-file-name]{display:none}\n[data-gallery-fields]{display:grid;gap:8px;flex:1 0 100%;min-width:0}\n[data-gallery-fields] label{display:grid;gap:4px}\n[data-gallery-fields] :is(input,textarea){width:100%;min-width:0;font:inherit;color:inherit;background:var(--card,#fff);border:1px solid var(--control-border,#d7c8e9);border-radius:12px;padding:8px 10px}\n";
+ style.textContent+='\nbutton.wilkzeit-gallery-zoom{display:block;width:100%;padding:0;border:0;border-radius:0;background:transparent;cursor:zoom-in}button.wilkzeit-gallery-zoom:focus-visible{outline:2px solid #8959c4;outline-offset:-3px}';
  frame.head.append(style);
  profileObserver=new MutationObserver(drawOnlineRings);
  profileObserver.observe(frame.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open','aria-current']});
@@ -911,6 +956,7 @@ loginForm.addEventListener('submit',async event=>{
  }
 });
 function signOut(message=''){
+ if(galleryPhotoDialog.open)galleryPhotoDialog.close();
  finishFamilyLoading();
  chatScrollTop=0;
  chatFollowsLatest=true;
