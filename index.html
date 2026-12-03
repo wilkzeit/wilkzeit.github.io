@@ -74,6 +74,7 @@ input{min-width:0;border:1px solid #d7c8e9;border-radius:12px;padding:11px;backg
   <h1 aria-label="Wilkzeit"><span style="--letter:#6940a4">W</span><span style="--letter:#2451a5">i</span><span style="--letter:#247653">l</span><span style="--letter:#59606a">k</span><span style="--letter:#946004">z</span><span style="--letter:#a83b67">e</span><span style="--letter:#ac4f1f">i</span><span style="--letter:#6940a4">t</span></h1>
   <div class="entry-actions"><button class="primary" id="enter" aria-haspopup="dialog">Enter</button>
   <button class="secondary" id="guest-enter" type="button">Als Gast eintreten</button></div>
+  <p id="session-notice" class="status" role="status"></p>
   <div class="music-controls"><button class="secondary" id="intro-music" type="button" aria-pressed="false">♫ Musik an</button><p id="music-status" class="status" role="status"></p></div>
  </div>
  <div class="scene" aria-hidden="true"><div class="stage" id="stage"><div class="ground"></div><i class="spark">✦</i><i class="spark">✧</i></div></div>
@@ -239,6 +240,7 @@ function leaveEntry(asGuest){
 
  if(busy)return;
  busy=true;
+ document.querySelector('#session-notice').textContent='';
  pauseMusic();
  playIntroSound();
  enter.disabled=true;
@@ -285,6 +287,43 @@ const familyView=document.querySelector('#family-view');
 const loginForm=document.querySelector('#login-form');
 let accessToken, expiryTimer;
 const familyApp=document.querySelector("#family-app");
+const inactivityLimit=5*60*1000;
+let idleDeadline=0,idleTimer;
+function checkIdle(reschedule=true){
+ if(!accessToken)return false;
+ const remaining=idleDeadline-Date.now();
+ if(remaining<=0){
+  signOut('Du wurdest nach 5 Minuten Inaktivität abgemeldet.');
+  return false;
+ }
+ if(reschedule){
+  clearTimeout(idleTimer);
+  idleTimer=setTimeout(checkIdle,remaining);
+ }
+ return true;
+}
+function recordInput(event){
+ if(!event.isTrusted||!accessToken)return;
+ if(Date.now()>=idleDeadline){
+  checkIdle();
+  if(event.cancelable)event.preventDefault();
+  event.stopImmediatePropagation();
+  return;
+ }
+ idleDeadline=Date.now()+inactivityLimit;
+}
+function watchInput(target){
+ for(const type of ['pointerdown','keydown','input','change','click','scroll','wheel']){
+  target.addEventListener(type,recordInput,{capture:true});
+ }
+}
+watchInput(document);
+familyApp.addEventListener('load',()=>{
+ if(checkIdle())watchInput(familyApp.contentDocument);
+});
+document.addEventListener('visibilitychange',checkIdle);
+window.addEventListener('pageshow',checkIdle);
+window.addEventListener('focus',checkIdle);
 async function request(path,body,token){
  return fetch(project+path,{
   method:'POST',
@@ -294,13 +333,13 @@ async function request(path,body,token){
  });
 }
 window.wilkzeitData=async function(area,payload){
- if(!accessToken||!['section','gallery'].includes(area))throw new Error('Zugriff nicht verfügbar');
+ if(!checkIdle(false)||!['section','gallery'].includes(area))throw new Error('Zugriff nicht verfügbar');
  const response=await request('/rest/v1/rpc/wilkzeit_'+area+'_sync',payload,accessToken);
  if(!response.ok)throw new Error('Speicherung gerade nicht erreichbar');
  return response.json();
 };
 window.wilkzeitChat=async function(payload){
- if(!accessToken)throw new Error('Nicht angemeldet');
+ if(!checkIdle(false))throw new Error('Nicht angemeldet');
  const response=await request('/rest/v1/rpc/wilkzeit_chat_sync',payload,accessToken);
  if(!response.ok)throw new Error('Chat gerade nicht erreichbar');
  return response.json();
@@ -338,6 +377,8 @@ loginForm.addEventListener('submit',async event=>{
   const app=await appResponse.text();
   if(!app.startsWith('<!doctype html>')&&!app.startsWith('<!DOCTYPE html>'))throw new Error('Unexpected family app');
   accessToken=session.access_token;
+  idleDeadline=Date.now()+inactivityLimit;
+  checkIdle();
   familyApp.srcdoc=app;
   expiryTimer=setTimeout(()=>document.querySelector('#logout').click(),Math.max(0,Number(session.expires_in??3600))*1000);
   document.querySelector('#family-title').textContent='Hallo, '+own.display_name+'!';
@@ -357,17 +398,21 @@ loginForm.addEventListener('submit',async event=>{
   button.disabled=closeButton.disabled=false;
  }
 });
-document.querySelector('#logout').addEventListener('click',()=>{
+function signOut(message=''){
  if(accessToken)request('/auth/v1/logout?scope=local',{},accessToken).catch(()=>{});
  accessToken=undefined;
  clearTimeout(expiryTimer);
+ clearTimeout(idleTimer);
+ idleDeadline=0;
  familyApp.removeAttribute("srcdoc");
  familyView.hidden=true;
  document.querySelector('#family-title').textContent='';
  document.querySelector('#family-list').replaceChildren();
  restoreEntry();
+ document.querySelector('#session-notice').textContent=message;
  enter.focus();
-});
+}
+document.querySelector('#logout').addEventListener('click',()=>signOut());
 </script>
 </body>
 </html>
