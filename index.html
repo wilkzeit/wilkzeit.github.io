@@ -62,6 +62,9 @@ input{min-width:0;border:1px solid #d7c8e9;border-radius:12px;padding:11px;backg
 .brand-paws{position:relative;width:86px;height:63px;flex:none;--paw-orange:#ed7517}.brand-paw{position:absolute;width:41px;height:41px;background:var(--paw-orange);clip-path:path('M0 27 C1 23 6 20 10 20 C13 19 15 22 18 21 C21 20 23 22 23 25 C24 28 22 31 21 34 C21 38 17 40 14 40 C12 40 12 37 10 36 C7 35 8 32 5 31 C3 30 0 32 0 28 Z M4 14 C4 10 7 7 11 7.5 C15 8 15 11 13 14.5 C11 17 8 19 6 17.5 C4 17 4 16 4 14 Z M16 9 C16 6 21 2.5 25 2.5 C28 2 30 5 29 7.5 C28 10 24 14 21 14.8 C18 15.5 16 13 16 9 Z M25 17 C27 14 31 11 34 10.3 C37 9.8 38 12.5 37 15 C36 18 31 21 28 21.5 C25 22 24 19 25 17 Z M25 28 C26 25 30 23 33 23 C36 23 37 26 35 29 C33 32 29 35 26 35 C24 35 24 31 25 28 Z M13 6 C12 5 14 4 15 4.5 C16 5 14 7.5 13 6 Z M29 2 C29 0.5 31 0 31.5 0 C32 1 31 4 30 3 C29 3 28.5 2.5 29 2 Z M36.5 9 C36 8 38 7 39.5 7.5 C40.5 8 39 11 38 10.5 Z M34.5 22.5 C34 21.5 36 20.5 37.5 21 C38 21.5 36.5 24 35.5 23.5 Z')}.brand-paw:first-child{left:1px;top:22px;transform:rotate(-12deg)}.brand-paw:last-child{right:1px;top:0;transform:rotate(5deg)}
 #family-view{width:min(100%,850px);align-self:start}.family-panel{background:#fffc;border:1px solid var(--line);border-radius:24px;padding:24px}.family-panel li{margin-block:10px}
 #family-app{width:100%;height:78svh;border:1px solid var(--line);border-radius:20px;display:block;margin-bottom:16px}
+.wilkzeit-online-dot{display:inline-block;width:.55em;height:.55em;margin-inline-start:.5em;vertical-align:.08em;border-radius:50%;background:#168a40;box-shadow:0 0 0 0 #22a65370;animation:wilkzeit-online-pulse 1.8s ease-out infinite}
+@keyframes wilkzeit-online-pulse{75%,100%{box-shadow:0 0 0 .35em #22a65300}}
+@media(prefers-reduced-motion:reduce){.wilkzeit-online-dot{animation:none}}
 </style>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="./wilkzeit-192.png">
@@ -326,9 +329,29 @@ window.addEventListener('pageshow',checkIdle);
 window.addEventListener('focus',checkIdle);
 let presenceTimer, presenceRequest, profileObserver;
 let onlineNames=new Set();
+function setOnlineDot(target,name){
+ const dot=target.querySelector(':scope > .wilkzeit-online-dot');
+ if(!onlineNames.has(name)){
+  dot?.remove();
+  return;
+ }
+ if(dot)return;
+ const marker=target.ownerDocument.createElement('span');
+ marker.className='wilkzeit-online-dot';
+ marker.setAttribute('role','img');
+ marker.setAttribute('aria-label','Online');
+ marker.title='Online';
+ target.append(marker);
+}
 function drawOnlineRings(){
+ for(const row of document.querySelectorAll('#family-list [data-member-name]')){
+  setOnlineDot(row,row.dataset.memberName);
+ }
  const frame=familyApp.contentDocument;
  if(!frame)return;
+ for(const button of frame.querySelectorAll('button, [role="button"]')){
+  setOnlineDot(button,button.textContent.trim());
+ }
  for(const heading of frame.querySelectorAll('.family-profile-heading')){
   const avatar=heading.querySelector('.family-avatar');
   const name=heading.querySelector('h2')?.textContent.trim();
@@ -344,7 +367,7 @@ function watchProfileRings(){
  const frame=familyApp.contentDocument;
  if(!accessToken||!frame?.head)return;
  const style=frame.createElement('style');
- style.textContent='.family-avatar.wilkzeit-online{outline:3px solid #22a653;outline-offset:3px}';
+ style.textContent=".family-avatar.wilkzeit-online{outline:3px solid #22a653;outline-offset:3px}.wilkzeit-online-dot{display:inline-block;width:.55em;height:.55em;margin-inline-start:.5em;vertical-align:.08em;border-radius:50%;background:#168a40;box-shadow:0 0 0 0 #22a65370;animation:wilkzeit-online-pulse 1.8s ease-out infinite}\n@keyframes wilkzeit-online-pulse{75%,100%{box-shadow:0 0 0 .35em #22a65300}}\n@media(prefers-reduced-motion:reduce){.wilkzeit-online-dot{animation:none}}";
  frame.head.append(style);
  profileObserver=new MutationObserver(drawOnlineRings);
  profileObserver.observe(frame.body,{childList:true,subtree:true});
@@ -429,7 +452,9 @@ loginForm.addEventListener('submit',async event=>{
   const list=document.querySelector('#family-list');
   list.replaceChildren(...profiles.map(item=>{
    const row=document.createElement('li');
-   row.textContent=item.display_name+(item.login_enabled?' · Zugang aktiv':' · Zugang noch nicht freigeschaltet');
+   const name=document.createElement('span');
+   name.dataset.memberName=name.textContent=item.display_name;
+   row.append(name,item.login_enabled?' · Zugang aktiv':' · Zugang noch nicht freigeschaltet');
    return row;
   }));
   login.close('authenticated');
