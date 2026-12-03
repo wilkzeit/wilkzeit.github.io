@@ -510,7 +510,7 @@ function showCalendarDelete(frame){
  for(const item of ownEntries.sort((a,b)=>String(a[3]).localeCompare(String(b[3])))){
   const option=frame.createElement('option');
   option.value=item[6];
-  option.textContent=String(item[3]??'').split('-').reverse().join('.')+' · '+item[2];
+  option.textContent=String(item[3]??'').split('-').reverse().join('.')+' · '+item[1];
   select.append(option);
  }
  select.value=ownEntries.some(item=>item[6]===previous)?previous:'';
