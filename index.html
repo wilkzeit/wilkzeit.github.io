@@ -703,7 +703,33 @@ async function deleteGalleryPhoto(entry,button,status){
   button.disabled=false;
  }
 }
+let galleryExpanded=false;
+function updateGalleryLimit(frame){
+ const gallery=frame.querySelector('main .gallery');
+ if(!gallery)return;
+ const photos=Array.from(gallery.querySelectorAll('figure.tile'));
+ let toggle=gallery.nextElementSibling;
+ if(!toggle?.matches('[data-gallery-expand]'))toggle=null;
+ for(const [index,photo] of photos.entries())photo.hidden=!galleryExpanded&&index>=3;
+ if(photos.length<=3){toggle?.remove();return;}
+ if(!toggle){
+  toggle=frame.createElement('button');
+  toggle.type='button';
+  toggle.dataset.galleryExpand='';
+  gallery.id||='wilkzeit-gallery-photos';
+  toggle.setAttribute('aria-controls',gallery.id);
+  toggle.addEventListener('click',()=>{
+   galleryExpanded=!galleryExpanded;
+   updateGalleryLimit(frame);
+  });
+  gallery.after(toggle);
+ }
+ const label=galleryExpanded?'Weniger Bilder anzeigen':'Alle Bilder anzeigen';
+ if(toggle.textContent!==label)toggle.textContent=label;
+ toggle.setAttribute('aria-expanded',String(galleryExpanded));
+}
 function decorateGallery(frame){
+ updateGalleryLimit(frame);
  const form=frame.querySelector('main form#upload');
  if(form&&!form.querySelector('[data-gallery-fields]')){
   const fields=frame.createElement('div');
@@ -827,6 +853,7 @@ function watchProfileRings(){
  style.textContent+='\n[data-gallery-delete]{margin-top:8px;display:grid;gap:4px;justify-items:start}[data-gallery-delete] button{font-size:.875rem}';
  style.textContent+='\nbutton[data-family-profiles-shortcut]{display:inline-grid;place-items:center;min-width:28px;min-height:44px;padding:0;border:0;border-radius:8px;background:transparent;color:inherit;font:inherit;vertical-align:middle;cursor:pointer}button[data-family-profiles-shortcut]:focus-visible{outline:2px solid #8959c4}';
  style.textContent+='\nform#upload textarea[name=galleryCaption]{display:block;box-sizing:border-box;min-height:6rem;line-height:1.45;resize:vertical;overflow:auto}';
+ style.textContent+='\nmain .gallery figure.tile[hidden]{display:none!important}[data-gallery-expand]{margin-block:10px 14px}';
  frame.head.append(style);
  profileObserver=new MutationObserver(drawOnlineRings);
  profileObserver.observe(frame.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open','aria-current']});
@@ -1027,6 +1054,7 @@ function signOut(message=''){
  chatFollowsLatest=true;
  galleryEntries=[];
  galleryDraft=null;
+ galleryExpanded=false;
  activeProfileName='';
  calendarOwner='';
  calendarSnapshot=undefined;
