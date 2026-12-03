@@ -627,6 +627,59 @@ function restoreFamilyTab(frame){
 window.addEventListener('pagehide',()=>{
  if(accessToken)rememberFamilyTab(familyApp.contentDocument);
 });
+let galleryEntries=[],galleryDraft=null;
+function decorateGallery(frame){
+ const form=frame.querySelector('main form#upload');
+ if(form&&!form.querySelector('[data-gallery-fields]')){
+  const fields=frame.createElement('div');
+  fields.dataset.galleryFields='';
+  for(const [name,label,maxLength,tag] of [['galleryTitle','Titel (optional)',200,'input'],['galleryCaption','Text unter dem Bild (optional)',500,'textarea']]){
+   const wrapper=frame.createElement('label');
+   wrapper.textContent=label;
+   const field=frame.createElement(tag);
+   field.name=name;
+   field.maxLength=maxLength;
+   if(tag==='textarea')field.rows=2;
+   wrapper.append(field);
+   fields.append(wrapper);
+  }
+  form.prepend(fields);
+  form.addEventListener('submit',()=>{
+   galleryDraft={title:form.elements.galleryTitle.value.trim(),caption:form.elements.galleryCaption.value.trim()};
+  },{capture:true});
+ }
+ const entriesByImage=new Map();
+ for(const entry of galleryEntries){
+  const matches=entriesByImage.get(entry.src)??[];
+  matches.push(entry);
+  entriesByImage.set(entry.src,matches);
+ }
+ for(const figure of frame.querySelectorAll('main .gallery figure.tile')){
+  const image=figure.querySelector('img.photo');
+  const caption=figure.querySelector('figcaption');
+  if(!image||!caption)continue;
+  const legacyTitle=caption.querySelector(':scope > strong');
+  const rawTitle=legacyTitle?.textContent.trim()??'';
+  const entries=entriesByImage.get(image.getAttribute('src'))??[];
+  const entryIndex=entries.findIndex(entry=>entry.title===rawTitle);
+  const entry=entryIndex>=0?entries.splice(entryIndex,1)[0]:entries.shift();
+  const title=rawTitle&&!/\.(?:jpe?g|png|gif|webp|heic|heif|avif|bmp|tiff?)$/i.test(rawTitle)?rawTitle:'';
+  if(legacyTitle)legacyTitle.hidden=true;
+  image.alt=title;
+  for(const [kind,value,tag] of [['title',title,'h3'],['caption',entry?.caption??'','p']]){
+   const className='wilkzeit-gallery-'+kind;
+   let field=figure.querySelector('.'+className);
+   if(!value){field?.remove();continue;}
+   if(!field){
+    field=frame.createElement(tag);
+    field.className=className;
+    if(kind==='title')image.before(field);
+    else caption.prepend(field);
+   }
+   if(field.textContent!==value)field.textContent=value;
+  }
+ }
+}
 function drawOnlineRings(){
  syncProfilePush();
  for(const row of document.querySelectorAll('#family-list [data-member-name]')){
@@ -639,6 +692,7 @@ function drawOnlineRings(){
  applyProfileEditAccess(frame);
  installPrintButtons(frame);
  showCalendarDelete(frame);
+ decorateGallery(frame);
  installChatScrolling(frame);
  frame.defaultView?.wilkzeitUpdateUpcoming?.();
  for(const button of frame.querySelectorAll('button, [role="button"]')){
@@ -663,6 +717,7 @@ function watchProfileRings(){
  style.textContent+='\n'+document.querySelector('#wilkzeit-touch-style').textContent;
  style.textContent+='\n.wilkzeit-home-avatar{width:30px;height:30px;margin-inline-end:.3em;flex:none;vertical-align:middle;border-radius:50%;object-fit:cover}.wilkzeit-home-avatar[hidden]{display:none}';
  style.textContent+='\n[data-wilkzeit-chat-scroll]{max-height:clamp(150px,43dvh,420px);overflow-y:auto;overscroll-behavior-y:contain;overflow-wrap:anywhere;margin-block:8px;padding-inline-end:4px}';
+ style.textContent+="\nmain .gallery .tile img.photo{width:100%;height:clamp(110px,32vw,160px);object-fit:contain;background:#7771}\nmain .gallery .tile figcaption > strong[hidden]{display:none!important}\n.wilkzeit-gallery-title{margin:0;padding:10px 12px 6px;font-size:1rem;overflow-wrap:anywhere}\n.wilkzeit-gallery-caption{margin:0 0 8px;white-space:pre-wrap;overflow-wrap:anywhere}\nform#upload [data-file-name]{display:none}\n[data-gallery-fields]{display:grid;gap:8px;flex:1 0 100%;min-width:0}\n[data-gallery-fields] label{display:grid;gap:4px}\n[data-gallery-fields] :is(input,textarea){width:100%;min-width:0;font:inherit;color:inherit;background:var(--card,#fff);border:1px solid var(--control-border,#d7c8e9);border-radius:12px;padding:8px 10px}\n";
  frame.head.append(style);
  profileObserver=new MutationObserver(drawOnlineRings);
  profileObserver.observe(frame.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open','aria-current']});
@@ -696,9 +751,18 @@ async function request(path,body,token,method='POST'){
 window.wilkzeitData=async function(area,payload){
  if(!checkIdle(false)||!['section','gallery'].includes(area))throw new Error('Zugriff nicht verfügbar');
  const token=accessToken;
- const response=await request('/rest/v1/rpc/wilkzeit_'+area+'_sync',payload,token);
+ const upload=area==='gallery'&&payload?.p_id;
+ const draft=upload?galleryDraft:null;
+ const body=upload?{...payload,p_title:draft?.title??'',p_caption:draft?.caption??''}:payload;
+ const response=await request('/rest/v1/rpc/wilkzeit_'+area+'_sync',body,token);
  if(!response.ok)throw new Error('Speicherung gerade nicht erreichbar');
  const result=await response.json();
+ if(token===accessToken&&area==='gallery'&&Array.isArray(result)){
+  galleryEntries=result;
+  if(upload&&galleryDraft===draft)galleryDraft=null;
+  const frame=familyApp.contentDocument;
+  if(frame)decorateGallery(frame);
+ }
  if(token===accessToken&&area==='section'&&payload?.p_section==='calendar'){
   rememberCalendar(result);
   const frame=familyApp.contentDocument;
@@ -850,6 +914,8 @@ function signOut(message=''){
  finishFamilyLoading();
  chatScrollTop=0;
  chatFollowsLatest=true;
+ galleryEntries=[];
+ galleryDraft=null;
  activeProfileName='';
  calendarOwner='';
  calendarSnapshot=undefined;
