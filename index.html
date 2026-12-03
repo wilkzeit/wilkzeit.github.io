@@ -445,6 +445,21 @@ function installPrintButtons(frame){
   shoppingForm.after(button);
  }
 }
+let editableProfiles=new Set();
+function applyProfileEditAccess(frame){
+ const profileDialog=frame.querySelector('#family-profile');
+ const name=profileDialog?.querySelector('#family-profile-title')?.textContent.trim();
+ const settings=profileDialog?.querySelector('.profile-settings');
+ const form=profileDialog?.querySelector('#family-profile-form');
+ const allowed=editableProfiles.has(name);
+ if(settings)settings.hidden=!allowed;
+ if(form)form.hidden=!allowed;
+ const switcher=frame.querySelector('select#profile');
+ if(switcher){
+  switcher.disabled=true;
+  (switcher.closest('label')??switcher).hidden=true;
+ }
+}
 function drawOnlineRings(){
  syncProfilePush();
  for(const row of document.querySelectorAll('#family-list [data-member-name]')){
@@ -452,6 +467,7 @@ function drawOnlineRings(){
  }
  const frame=familyApp.contentDocument;
  if(!frame)return;
+ applyProfileEditAccess(frame);
  installPrintButtons(frame);
  for(const button of frame.querySelectorAll('button, [role="button"]')){
   setOnlineDot(button,button.textContent.trim());
@@ -562,6 +578,9 @@ async function openFamilySession(token,deadline,expiresAt){
   });
   if(!appResponse.ok)throw new Error('Family app unavailable');
   const app=await appResponse.text();
+  const editResponse=await request('/rest/v1/rpc/wilkzeit_editable_profiles',{},token);
+  if(!editResponse.ok)throw new Error('Profile permissions unavailable');
+  const allowedProfiles=await editResponse.json();
   if(!app.startsWith('<!doctype html>')&&!app.startsWith('<!DOCTYPE html>'))throw new Error('Unexpected family app');
   if(Date.now()>=Math.min(deadline,expiresAt))return false;
   accessToken=token;
@@ -570,7 +589,8 @@ async function openFamilySession(token,deadline,expiresAt){
   saveFamilySession();
   checkIdle();
   activeProfileName=own.display_name;
-  familyApp.srcdoc=app;
+  editableProfiles=new Set(allowedProfiles);
+  familyApp.srcdoc=app.replace(/\bprofile\s*=\s*(['"])Patrick\1/,()=> 'profile='+JSON.stringify(own.display_name));
   syncPresence();
   presenceTimer=setInterval(syncPresence,25000);
   expiryTimer=setTimeout(()=>document.querySelector('#logout').click(),Math.max(0,expiresAt-Date.now()));
@@ -620,6 +640,7 @@ loginForm.addEventListener('submit',async event=>{
 });
 function signOut(message=''){
  activeProfileName='';
+ editableProfiles.clear();
  forgetFamilySession();
  const token=accessToken;
  const pending=presenceRequest;
