@@ -4,6 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Wilkzeit</title>
+<script>
+try{
+ const fragment=new URLSearchParams(location.hash.slice(1));
+ const saved=JSON.parse(sessionStorage.getItem('wilkzeit.familySession'));
+ if(!fragment.has('access_token')&&!fragment.has('error')&&!fragment.has('error_code')&&
+    typeof saved?.token==='string'&&Number.isFinite(saved.deadline)&&Number.isFinite(saved.expiresAt)&&
+    Date.now()<Math.min(saved.deadline,saved.expiresAt)){
+  document.documentElement.classList.add('restoring-family');
+ }
+}catch{}
+</script>
+
 <style>
 :root{color-scheme:light;--ink:#2f2447;--purple:#633bb0;--surface:#fffaff;--line:#dfd1ee}
 *{box-sizing:border-box}
@@ -77,6 +89,9 @@ input{min-width:0;border:1px solid #d7c8e9;border-radius:12px;padding:11px;backg
  #wilkzeit-print-page li{break-inside:avoid}
  #wilkzeit-print-page .print-checklist{list-style:none;padding-inline-start:0}
 }
+#family-loading{display:none}
+.restoring-family :is(#intro,#family-view){display:none!important}
+.restoring-family #family-loading{display:block;color:var(--ink);font-weight:700;text-align:center}
 </style>
 <style id="wilkzeit-touch-style">
 body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -88,6 +103,7 @@ input,textarea,[contenteditable]:not([contenteditable="false"]){-webkit-user-sel
 <meta name="theme-color" content="#f1eafa">
 </head>
 <body>
+<p id="family-loading" role="status">Wilkzeit wird geladen …</p>
 <main id="intro">
  <div class="intro">
   <h1 aria-label="Wilkzeit"><span style="--letter:#6940a4">W</span><span style="--letter:#2451a5">i</span><span style="--letter:#247653">l</span><span style="--letter:#59606a">k</span><span style="--letter:#946004">z</span><span style="--letter:#a83b67">e</span><span style="--letter:#ac4f1f">i</span><span style="--letter:#6940a4">t</span></h1>
@@ -718,22 +734,33 @@ function forgetFamilySession(){
   sessionStorage.removeItem(familyTabKey);
  }catch{}
 }
+function finishFamilyLoading(){
+ document.documentElement.classList.remove('restoring-family');
+}
+familyApp.addEventListener('load',()=>{
+ if(accessToken&&familyApp.contentDocument?.querySelector('main'))finishFamilyLoading();
+});
 async function restoreFamilySession(){
  let saved;
  try{saved=JSON.parse(sessionStorage.getItem(familySessionKey))}catch{}
- if(!saved)return;
+ if(!saved){finishFamilyLoading();return;}
  const {token,deadline,expiresAt}=saved;
  if(typeof token!=='string'||!Number.isFinite(deadline)||!Number.isFinite(expiresAt)||Date.now()>=Math.min(deadline,expiresAt)){
   forgetFamilySession();
+  finishFamilyLoading();
   return;
  }
  const notice=document.querySelector('#session-notice');
  enter.disabled=guestEnter.disabled=true;
  notice.textContent='Wilkzeit wird geladen …';
  try{
-  if(!await openFamilySession(token,deadline,expiresAt))forgetFamilySession();
+  if(!await openFamilySession(token,deadline,expiresAt)){
+   forgetFamilySession();
+   finishFamilyLoading();
+  }
   notice.textContent='';
  }catch{
+  finishFamilyLoading();
   notice.textContent='Wilkzeit konnte nicht geladen werden. Lade die Seite erneut oder melde dich an.';
  }finally{
   enter.disabled=guestEnter.disabled=false;
@@ -816,6 +843,7 @@ loginForm.addEventListener('submit',async event=>{
  }
 });
 function signOut(message=''){
+ finishFamilyLoading();
  chatScrollTop=0;
  chatFollowsLatest=true;
  activeProfileName='';
