@@ -93,7 +93,7 @@ input,textarea,[contenteditable]:not([contenteditable="false"]){-webkit-user-sel
 </section>
 <section id="family-view" hidden aria-labelledby="family-title">
  <h2 id="family-title" tabindex="-1"></h2><iframe id="family-app" title="Wilkzeit Familienbereich" referrerpolicy="no-referrer"></iframe>
- <div class="family-panel"><h3>Familienprofile</h3><ul id="family-list"></ul><button class="secondary" id="logout" type="button">Abmelden</button></div>
+ <div class="family-panel"><h3>Familienprofile</h3><ul id="family-list"></ul><button class="secondary" id="push-toggle" type="button" aria-pressed="false" disabled>Push auf diesem Gerät einschalten</button><p class="status" id="push-status" role="status"></p><button class="secondary" id="logout" type="button">Abmelden</button></div>
 </section>
 <dialog id="login" aria-labelledby="login-title">
  <form method="dialog" class="dialog-actions"><button class="secondary">Zurück</button></form>
@@ -502,6 +502,7 @@ async function openFamilySession(token,deadline,expiresAt){
   if(login.open)login.close('authenticated');
   intro.hidden=true;
   familyView.hidden=false;
+  loadPushSettings();
   document.querySelector('#family-title').focus();
   return true;
 }
@@ -632,6 +633,85 @@ passwordForm.addEventListener('submit',async event=>{
 });
 passwordDialog.addEventListener('cancel',event=>{
  if(passwordForm.querySelector('button').disabled)event.preventDefault();
+});
+const pushButton=document.querySelector('#push-toggle');
+const pushStatus=document.querySelector('#push-status');
+function pushSupported(){
+ return 'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+}
+function showPushStatus(enabled){
+ pushButton.setAttribute('aria-pressed',String(enabled));
+ pushButton.textContent=enabled?'Push auf diesem Gerät ausschalten':'Push auf diesem Gerät einschalten';
+ pushStatus.textContent=enabled?'Push ist auf diesem Gerät eingeschaltet.':'';
+}
+async function pushDevice(action,token,subscription){
+ const info=subscription?.toJSON();
+ const response=await request('/rest/v1/rpc/wilkzeit_push_device',{
+  action,url:info?.endpoint??null,key:info?.keys?.p256dh??null,secret:info?.keys?.auth??null
+ },token);
+ if(!response.ok)throw new Error('Push settings unavailable');
+ return response.json();
+}
+async function loadPushSettings(){
+ const token=accessToken;
+ pushButton.disabled=true;
+ showPushStatus(false);
+ if(!pushSupported()){
+  pushStatus.textContent='Auf diesem Gerät ist Web-Push in diesem Browser nicht verfügbar.';
+  return;
+ }
+ try{
+  const registration=await navigator.serviceWorker.register('./sw.js');
+  const current=await registration.pushManager.getSubscription();
+  const result=await pushDevice('status',token,current);
+  if(token!==accessToken)return;
+  showPushStatus(result.enabled);
+  if(!result.key){pushStatus.textContent='Push-Versand ist gerade nicht verfügbar.';return;}
+  pushButton.disabled=false;
+ }catch{
+  if(token===accessToken)pushStatus.textContent='Push-Einstellungen konnten nicht geladen werden.';
+ }
+}
+pushButton.addEventListener('click',async()=>{
+ if(!checkIdle()||pushButton.disabled)return;
+ const token=accessToken;
+ const enabling=pushButton.getAttribute('aria-pressed')!=='true';
+ pushButton.disabled=true;
+ try{
+  if(enabling&&await Notification.requestPermission()!=='granted'){
+   if(token===accessToken)pushStatus.textContent='Erlaube Benachrichtigungen in den Browser-Einstellungen.';
+   return;
+  }
+  const registration=await navigator.serviceWorker.ready;
+  const current=await registration.pushManager.getSubscription();
+  if(token!==accessToken)return;
+  if(enabling){
+   const settings=await pushDevice('status',token,current);
+   if(token!==accessToken)return;
+   if(!settings.key)throw new Error('Push keys unavailable');
+   const raw=settings.key.replace(/-/g,'+').replace(/_/g,'/');
+   const serverKey=Uint8Array.from(atob(raw),char=>char.charCodeAt(0));
+   const subscription=current??await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:serverKey});
+   try{
+    if(token!==accessToken)throw new Error('Session changed');
+    const result=await pushDevice('enable',token,subscription);
+    if(!result.enabled)throw new Error('Subscription belongs to another account');
+   }catch(error){
+    if(!current)await subscription.unsubscribe().catch(()=>{});
+    throw error;
+   }
+  }else if(current){
+   await pushDevice('disable',token,current);
+   await current.unsubscribe().catch(()=>{});
+   const notices=await registration.getNotifications({tag:'wilkzeit-news'}).catch(()=>[]);
+   notices.forEach(notice=>notice.close());
+  }
+  if(token===accessToken)showPushStatus(enabling);
+ }catch{
+  if(token===accessToken)pushStatus.textContent='Die Push-Einstellung konnte nicht geändert werden.';
+ }finally{
+  if(token===accessToken)pushButton.disabled=false;
+ }
 });
 const authLink=new URLSearchParams(location.hash.slice(1));
 if(authLink.has('access_token')||authLink.has('error')||authLink.has('error_code')){
