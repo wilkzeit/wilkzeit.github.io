@@ -589,6 +589,26 @@ function installChatScrolling(frame){
   scroller.scrollTop=scroller.scrollHeight;
  }
 }
+const familyTabKey='wilkzeit.familyTab';
+function rememberFamilyTab(frame){
+ const current=frame?.querySelector('nav [aria-current="page"][data-page]')?.dataset.page;
+ if(!current)return;
+ try{
+  if(sessionStorage.getItem(familyTabKey)!==current)sessionStorage.setItem(familyTabKey,current);
+ }catch{}
+}
+function restoreFamilyTab(frame){
+ let saved;
+ try{saved=sessionStorage.getItem(familyTabKey)}catch{}
+ const target=calendarReturn?'Kalender':saved;
+ calendarReturn=false;
+ if(!target)return;
+ const button=Array.from(frame.querySelectorAll('nav button[data-page]')).find(item=>item.dataset.page===target);
+ if(button&&!button.disabled&&button.getAttribute('aria-current')!=='page')button.click();
+}
+window.addEventListener('pagehide',()=>{
+ if(accessToken)rememberFamilyTab(familyApp.contentDocument);
+});
 function drawOnlineRings(){
  syncProfilePush();
  for(const row of document.querySelectorAll('#family-list [data-member-name]')){
@@ -596,6 +616,7 @@ function drawOnlineRings(){
  }
  const frame=familyApp.contentDocument;
  if(!frame)return;
+ rememberFamilyTab(frame);
  drawHomeProfilePhotos(frame);
  applyProfileEditAccess(frame);
  installPrintButtons(frame);
@@ -626,12 +647,8 @@ function watchProfileRings(){
  style.textContent+='\n[data-wilkzeit-chat-scroll]{max-height:clamp(150px,43dvh,420px);overflow-y:auto;overscroll-behavior-y:contain;overflow-wrap:anywhere;margin-block:8px;padding-inline-end:4px}';
  frame.head.append(style);
  profileObserver=new MutationObserver(drawOnlineRings);
- profileObserver.observe(frame.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open']});
- if(calendarReturn){
-  calendarReturn=false;
-  const calendarTab=Array.from(frame.querySelectorAll('nav button')).find(button=>button.textContent.trim().startsWith('Kalender'));
-  calendarTab?.click();
- }
+ profileObserver.observe(frame.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open','aria-current']});
+ restoreFamilyTab(frame);
  drawOnlineRings();
 }
 function syncPresence(){
@@ -696,7 +713,10 @@ function saveFamilySession(){
  }
 }
 function forgetFamilySession(){
- try{sessionStorage.removeItem(familySessionKey)}catch{}
+ try{
+  sessionStorage.removeItem(familySessionKey);
+  sessionStorage.removeItem(familyTabKey);
+ }catch{}
 }
 async function restoreFamilySession(){
  let saved;
