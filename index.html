@@ -93,7 +93,7 @@ input,textarea,[contenteditable]:not([contenteditable="false"]){-webkit-user-sel
 </section>
 <section id="family-view" hidden aria-labelledby="family-title">
  <h2 id="family-title" tabindex="-1"></h2><iframe id="family-app" title="Wilkzeit Familienbereich" referrerpolicy="no-referrer"></iframe>
- <div class="family-panel"><h3>Familienprofile</h3><ul id="family-list"></ul><button class="secondary" id="push-toggle" type="button" aria-pressed="false" disabled>Push auf diesem Gerät einschalten</button><p class="status" id="push-status" role="status"></p><button class="secondary" id="logout" type="button">Abmelden</button></div>
+ <div class="family-panel"><h3>Familienprofile</h3><ul id="family-list"></ul><template id="push-controls"><button class="secondary" id="push-toggle" type="button" aria-pressed="false" disabled>Push auf diesem Gerät einschalten</button><p class="status" id="push-status" role="status"></p></template><button class="secondary" id="logout" type="button">Abmelden</button></div>
 </section>
 <dialog id="login" aria-labelledby="login-title">
  <form method="dialog" class="dialog-actions"><button class="secondary">Zurück</button></form>
@@ -637,8 +637,9 @@ passwordForm.addEventListener('submit',async event=>{
 passwordDialog.addEventListener('cancel',event=>{
  if(passwordForm.querySelector('button').disabled)event.preventDefault();
 });
-const pushButton=document.querySelector('#push-toggle');
-const pushStatus=document.querySelector('#push-status');
+const pushControls=document.querySelector('#push-controls').content;
+const pushButton=pushControls.querySelector('#push-toggle');
+const pushStatus=pushControls.querySelector('#push-status');
 let activeProfileName='';
 function syncProfilePush(){
  if(!activeProfileName)return;
