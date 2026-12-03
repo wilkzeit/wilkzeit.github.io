@@ -330,6 +330,7 @@ function recordInput(event){
   return;
  }
  idleDeadline=Date.now()+inactivityLimit;
+ saveFamilySession();
 }
 function watchInput(target){
  for(const type of ['pointerdown','keydown','input','change','click','scroll','wheel']){
@@ -428,6 +429,77 @@ window.wilkzeitChat=async function(payload){
 login.addEventListener('cancel',event=>{
  if(loginForm.querySelector('button').disabled||recoveryForm.querySelector('button').disabled)event.preventDefault();
 });
+const familySessionKey='wilkzeit.familySession';
+let sessionExpiresAt=0;
+function saveFamilySession(){
+ try{
+  sessionStorage.setItem(familySessionKey,JSON.stringify({token:accessToken,deadline:idleDeadline,expiresAt:sessionExpiresAt}));
+ }catch{
+  // The current page still works when browser storage is unavailable.
+ }
+}
+function forgetFamilySession(){
+ try{sessionStorage.removeItem(familySessionKey)}catch{}
+}
+async function restoreFamilySession(){
+ let saved;
+ try{saved=JSON.parse(sessionStorage.getItem(familySessionKey))}catch{}
+ if(!saved)return;
+ const {token,deadline,expiresAt}=saved;
+ if(typeof token!=='string'||!Number.isFinite(deadline)||!Number.isFinite(expiresAt)||Date.now()>=Math.min(deadline,expiresAt)){
+  forgetFamilySession();
+  return;
+ }
+ const notice=document.querySelector('#session-notice');
+ enter.disabled=guestEnter.disabled=true;
+ notice.textContent='Wilkzeit wird geladen …';
+ try{
+  if(!await openFamilySession(token,deadline,expiresAt))forgetFamilySession();
+  notice.textContent='';
+ }catch{
+  notice.textContent='Wilkzeit konnte nicht geladen werden. Lade die Seite erneut oder melde dich an.';
+ }finally{
+  enter.disabled=guestEnter.disabled=false;
+ }
+}
+async function openFamilySession(token,deadline,expiresAt){
+  const result=await request('/rest/v1/rpc/wilkzeit_my_profiles',{},token);
+  if(result.status===401||result.status===403)return false;
+  if(!result.ok)throw new Error('Profile lookup failed');
+  const profiles=await result.json();
+  const own=profiles.find(item=>item.own_profile&&item.login_enabled);
+  if(!own)return false;
+  const appResponse=await fetch(project+'/storage/v1/object/authenticated/wilkzeit-app/familie.html',{
+   headers:{apikey:publicKey,Authorization:'Bearer '+token},cache:'no-store',signal:AbortSignal.timeout(15000)
+  });
+  if(!appResponse.ok)throw new Error('Family app unavailable');
+  const app=await appResponse.text();
+  if(!app.startsWith('<!doctype html>')&&!app.startsWith('<!DOCTYPE html>'))throw new Error('Unexpected family app');
+  if(Date.now()>=Math.min(deadline,expiresAt))return false;
+  accessToken=token;
+  idleDeadline=deadline;
+  sessionExpiresAt=expiresAt;
+  saveFamilySession();
+  checkIdle();
+  familyApp.srcdoc=app;
+  syncPresence();
+  presenceTimer=setInterval(syncPresence,25000);
+  expiryTimer=setTimeout(()=>document.querySelector('#logout').click(),Math.max(0,expiresAt-Date.now()));
+  document.querySelector('#family-title').textContent='Hallo, '+own.display_name+'!';
+  const list=document.querySelector('#family-list');
+  list.replaceChildren(...profiles.map(item=>{
+   const row=document.createElement('li');
+   const name=document.createElement('span');
+   name.dataset.memberName=name.textContent=item.display_name;
+   row.append(name,item.login_enabled?' · Zugang aktiv':' · Zugang noch nicht freigeschaltet');
+   return row;
+  }));
+  if(login.open)login.close('authenticated');
+  intro.hidden=true;
+  familyView.hidden=false;
+  document.querySelector('#family-title').focus();
+  return true;
+}
 loginForm.addEventListener('submit',async event=>{
  event.preventDefault();
  const button=loginForm.querySelector('button');
@@ -446,37 +518,10 @@ loginForm.addEventListener('submit',async event=>{
   }
   const session=await response.json();
   if(!session.access_token)throw new Error('Missing access token');
-  const result=await request('/rest/v1/rpc/wilkzeit_my_profiles',{},session.access_token);
-  if(!result.ok)throw new Error('Profile lookup failed');
-  const profiles=await result.json();
-  const own=profiles.find(item=>item.own_profile&&item.login_enabled);
-  if(!own){status.textContent='Für dieses Konto ist kein Familienzugang freigeschaltet.';return}
-  const appResponse=await fetch(project+'/storage/v1/object/authenticated/wilkzeit-app/familie.html',{
-   headers:{apikey:publicKey,Authorization:'Bearer '+session.access_token},cache:'no-store',signal:AbortSignal.timeout(15000)
-  });
-  if(!appResponse.ok)throw new Error('Family app unavailable');
-  const app=await appResponse.text();
-  if(!app.startsWith('<!doctype html>')&&!app.startsWith('<!DOCTYPE html>'))throw new Error('Unexpected family app');
-  accessToken=session.access_token;
-  idleDeadline=Date.now()+inactivityLimit;
-  checkIdle();
-  familyApp.srcdoc=app;
-  syncPresence();
-  presenceTimer=setInterval(syncPresence,25000);
-  expiryTimer=setTimeout(()=>document.querySelector('#logout').click(),Math.max(0,Number(session.expires_in??3600))*1000);
-  document.querySelector('#family-title').textContent='Hallo, '+own.display_name+'!';
-  const list=document.querySelector('#family-list');
-  list.replaceChildren(...profiles.map(item=>{
-   const row=document.createElement('li');
-   const name=document.createElement('span');
-   name.dataset.memberName=name.textContent=item.display_name;
-   row.append(name,item.login_enabled?' · Zugang aktiv':' · Zugang noch nicht freigeschaltet');
-   return row;
-  }));
-  login.close('authenticated');
-  intro.hidden=true;
-  familyView.hidden=false;
-  document.querySelector('#family-title').focus();
+  const expiresAt=Date.now()+Number(session.expires_in??3600)*1000;
+  if(!await openFamilySession(session.access_token,Date.now()+inactivityLimit,expiresAt)){
+   status.textContent='Für dieses Konto ist kein Familienzugang freigeschaltet.';
+  }
  }catch{
   status.textContent='Wilkzeit konnte keine Verbindung herstellen. Versuch es noch einmal.';
  }finally{
@@ -484,6 +529,7 @@ loginForm.addEventListener('submit',async event=>{
  }
 });
 function signOut(message=''){
+ forgetFamilySession();
  const token=accessToken;
  const pending=presenceRequest;
  if(token)Promise.resolve(pending)
@@ -594,6 +640,8 @@ if(authLink.has('access_token')||authLink.has('error')||authLink.has('error_code
   showRecovery(true);
   status.textContent='Dieser Link ist ungültig oder abgelaufen. Hier kannst du einen neuen Link anfordern.';
  }
+}else{
+ restoreFamilySession();
 }
 </script>
 </body>
