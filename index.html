@@ -54,7 +54,6 @@ input{min-width:0;border:1px solid #d7c8e9;border-radius:12px;padding:11px;backg
 .status{color:#5b4b70;font-size:14px;margin:12px 0 0}
 @media(max-width:530px){main{min-height:calc(100svh - 40px)}.intro{padding-top:3px}.scene{width:100%;margin-top:15px}}
 @media(prefers-reduced-motion:reduce){.falling .block,dialog[open]{animation:none}.falling .block{opacity:0}}
-.music-controls{margin-top:12px}.music-controls button{min-width:132px}.music-controls .status:empty{display:none}
 
 [hidden]{display:none!important}
 .entry-actions{display:flex;justify-content:center;gap:9px;flex-wrap:wrap;margin-top:20px}
@@ -110,7 +109,6 @@ input,textarea,[contenteditable]:not([contenteditable="false"]){-webkit-user-sel
   <div class="entry-actions"><button class="primary" id="enter" aria-haspopup="dialog">Enter</button>
   <button class="secondary" id="guest-enter" type="button">Als Gast eintreten</button></div>
   <p id="session-notice" class="status" role="status"></p>
-  <div class="music-controls"><button class="secondary" id="intro-music" type="button" aria-pressed="false">♫ Musik an</button><p id="music-status" class="status" role="status"></p></div>
  </div>
  <div class="scene" aria-hidden="true"><div class="stage" id="stage"><div class="ground"></div><i class="spark">✦</i><i class="spark">✧</i></div></div>
 </main>
@@ -189,13 +187,10 @@ blocks.forEach(([x,y,w,h,color,tilt,shape],index)=>{
  stage.append(block);
 });
 let audio;
-const musicButton=document.querySelector('#intro-music');
-const musicStatus=document.querySelector('#music-status');
 const melody=[67,72,76,74,72,69,72,76,65,69,72,76,74,71,67,62];
-let musicEnabled=false, musicBus, musicTimer, noteIndex=0, musicRequest=0;
-function syncMusicButton(){
- musicButton.setAttribute('aria-pressed',String(musicEnabled));
- musicButton.textContent=musicEnabled?'♫ Musik aus':'♫ Musik an';
+let musicBus, musicTimer, noteIndex=0, musicRequest=0;
+function introMusicVisible(){
+ return !intro.hidden&&!login.open&&!document.hidden&&!document.documentElement.classList.contains('restoring-family');
 }
 function pauseMusic(){
  musicRequest++;
@@ -223,14 +218,14 @@ function melodyBeat(){
  noteIndex=(noteIndex+1)%melody.length;
 }
 async function startMusic(){
- if(!musicEnabled||busy||document.hidden||musicTimer!==undefined)return;
+ if(!introMusicVisible()||musicTimer!==undefined)return;
  const request=++musicRequest;
  try{
   const Audio=window.AudioContext||window.webkitAudioContext;
   if(!Audio)throw new Error('Audio unavailable');
   audio??=new Audio();
   await audio.resume();
-  if(request!==musicRequest||!musicEnabled||busy||document.hidden)return;
+  if(request!==musicRequest||!introMusicVisible())return;
   if(!musicBus){
    musicBus=audio.createGain();
    musicBus.gain.value=0;
@@ -239,20 +234,10 @@ async function startMusic(){
   musicBus.gain.setTargetAtTime(.75,audio.currentTime,.065);
   melodyBeat();
   musicTimer=setInterval(melodyBeat,480);
- }catch{
-  if(request!==musicRequest)return;
-  musicEnabled=false;
-  syncMusicButton();
-  musicStatus.textContent='Musik ist in dieser Vorschau gerade nicht verfügbar.';
- }
+ }catch{}
 }
-musicButton.addEventListener('click',()=>{
- musicEnabled=!musicEnabled;
- musicStatus.textContent='';
- syncMusicButton();
- if(musicEnabled)startMusic();
- else pauseMusic();
-});
+document.addEventListener('click',startMusic,{capture:true});
+document.addEventListener('keydown',startMusic,{capture:true});
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden)pauseMusic();
  else startMusic();
@@ -293,13 +278,13 @@ function leaveEntry(asGuest){
  if(busy)return;
  busy=true;
  document.querySelector('#session-notice').textContent='';
- pauseMusic();
  playIntroSound();
  enter.disabled=true;
  guestEnter.disabled=true;
  enter.textContent='Moment …';
  intro.classList.add('falling');
  setTimeout(()=>{
+  pauseMusic();
   if(asGuest){
    intro.hidden=true;
    guestView.hidden=false;
@@ -736,6 +721,7 @@ function forgetFamilySession(){
 }
 function finishFamilyLoading(){
  document.documentElement.classList.remove('restoring-family');
+ startMusic();
 }
 familyApp.addEventListener('load',()=>{
  if(accessToken&&familyApp.contentDocument?.querySelector('main'))finishFamilyLoading();
@@ -1103,6 +1089,7 @@ if(authLink.has('access_token')||authLink.has('error')||authLink.has('error_code
 }else{
  restoreFamilySession();
 }
+startMusic();
 </script>
 </body>
 </html>
