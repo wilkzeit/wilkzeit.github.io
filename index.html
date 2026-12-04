@@ -635,6 +635,105 @@ function installChatScrolling(frame){
   scroller.scrollTop=scroller.scrollHeight;
  }
 }
+const chatTypingNames = new Map([['patrick','Patrick'],['theresa','Theresa'],['desiree','Desiree']]);
+let familyTyping;
+
+function paintFamilyTyping(state){
+ const names=[...state.remote.keys()].map(slug=>chatTypingNames.get(slug));
+ const text=names.length ? new Intl.ListFormat('de').format(names)+(names.length===1?' schreibt …':' schreiben …') : '';
+ if(state.indicator?.textContent!==text && state.indicator)state.indicator.textContent=text;
+}
+function sendFamilyTyping(state,typing){
+ if(!state.ready)return Promise.resolve();
+ return state.own.send({type:'broadcast',event:'typing',payload:{typing}}).catch(()=>{});
+}
+function clearFamilyTypingSignal(state){
+ clearTimeout(state.idle);
+ if(!state.sentAt)return;
+ state.sentAt=0;
+ void sendFamilyTyping(state,false);
+}
+function closeFamilyTyping(){
+ const state=familyTyping;
+ familyTyping=undefined;
+ if(!state)return;
+ clearTimeout(state.idle);
+ for(const timer of state.remote.values())clearTimeout(timer);
+ state.listeners.abort();
+ if(state.client)void sendFamilyTyping(state,false).finally(()=>state.client.removeAllChannels());
+}
+async function connectFamilyTyping(state){
+ try{
+  const {createClient}=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+  if(familyTyping!==state)return;
+  state.client=createClient(project,publicKey,{accessToken:async()=>state.token});
+  await state.client.realtime.setAuth(state.token);
+  if(familyTyping!==state)return;
+  for(const slug of chatTypingNames.keys()){
+   const channel=state.client.channel('wilkzeit-typing-'+slug,{config:{private:true}});
+   if(slug===state.slug){
+    state.own=channel;
+    channel.subscribe(status=>{state.ready=status==='SUBSCRIBED'});
+    continue;
+   }
+   channel.on('broadcast',{event:'typing'},({payload})=>{
+    if(familyTyping!==state||document.hidden||typeof payload?.typing!=='boolean')return;
+    clearTimeout(state.remote.get(slug));
+    if(payload.typing)state.remote.set(slug,setTimeout(()=>{
+     state.remote.delete(slug);
+     paintFamilyTyping(state);
+    },4000));
+    else state.remote.delete(slug);
+    paintFamilyTyping(state);
+   }).subscribe();
+  }
+ }catch{
+  // The family chat continues to use its existing message connection.
+ }
+}
+function installFamilyTyping(frame){
+ const form=frame.querySelector('main form#chat');
+ if(!form||!accessToken||!chatTypingNames.has(calendarOwner)){
+  closeFamilyTyping();
+  return;
+ }
+ if(familyTyping?.frame!==frame||familyTyping.token!==accessToken){
+  closeFamilyTyping();
+  const state={frame,token:accessToken,slug:calendarOwner,remote:new Map(),listeners:new AbortController()};
+  familyTyping=state;
+  const options={capture:true,signal:state.listeners.signal};
+  frame.addEventListener('input',event=>{
+   const field=event.target;
+   if(!field.matches?.('textarea,input:not([type]),input[type="text"]')||!field.closest('main form#chat'))return;
+   if(!field.value.trim()||document.hidden){clearFamilyTypingSignal(state);return;}
+   if(!state.ready)return;
+   clearTimeout(state.idle);
+   const now=Date.now();
+   if(!state.sentAt||now-state.sentAt>=1000){
+    state.sentAt=now;
+    void sendFamilyTyping(state,true);
+   }
+   state.idle=setTimeout(()=>clearFamilyTypingSignal(state),2500);
+  },options);
+  frame.addEventListener('submit',event=>{
+   if(event.target.matches('main form#chat'))clearFamilyTypingSignal(state);
+  },options);
+  document.addEventListener('visibilitychange',()=>{
+   if(document.hidden)clearFamilyTypingSignal(state);
+  },options);
+  void connectFamilyTyping(state);
+ }
+ let indicator=form.previousElementSibling;
+ if(!indicator?.matches('[data-wilkzeit-typing]')){
+  indicator=frame.createElement('div');
+  indicator.dataset.wilkzeitTyping='';
+  indicator.setAttribute('role','status');
+  indicator.style.cssText='min-height:1.35em;font-size:.85rem;color:var(--ink,#533285)';
+  form.before(indicator);
+ }
+ familyTyping.indicator=indicator;
+ paintFamilyTyping(familyTyping);
+}
 const familyTabKey='wilkzeit.familyTab';
 function installFamilyProfilesShortcut(frame){
  const footer=Array.from(frame.querySelectorAll('footer')).find(node=>node.textContent.includes('Wilkzeit')&&node.textContent.includes('Familienbereich'));
@@ -897,6 +996,7 @@ function drawOnlineRings(){
  decorateGallery(frame);
  showMealStart(frame);
  installChatScrolling(frame);
+ installFamilyTyping(frame);
  frame.defaultView?.wilkzeitUpdateUpcoming?.();
  for(const button of frame.querySelectorAll('button, [role="button"]')){
   setOnlineDot(button,button.textContent.trim());
@@ -1137,6 +1237,7 @@ loginForm.addEventListener('submit',async event=>{
  }
 });
 function signOut(message=''){
+ closeFamilyTyping();
  if(familyProfilesDialog.open)familyProfilesDialog.close();
  if(galleryPhotoDialog.open)galleryPhotoDialog.close();
  finishFamilyLoading();
