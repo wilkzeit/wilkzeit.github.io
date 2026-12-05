@@ -49,6 +49,9 @@ dialog::backdrop{background:#44345d55;backdrop-filter:blur(3px)}
 h2{margin:12px 0 15px;font-size:29px;letter-spacing:-.035em}
 .login,.login label{display:grid;gap:7px}
 .login{gap:12px}
+.login .save-password-option{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
+.save-password-option input{width:18px;height:18px;flex:none;accent-color:var(--purple)}
+#save-password-help{margin:0}
 input{min-width:0;border:1px solid #d7c8e9;border-radius:12px;padding:11px;background:white;color:var(--ink)}
 .dialog-actions{display:flex;justify-content:flex-end}
 .status{color:#5b4b70;font-size:14px;margin:12px 0 0}
@@ -146,9 +149,11 @@ input,textarea,[contenteditable]:not([contenteditable="false"]){-webkit-user-sel
 <dialog id="login" aria-labelledby="login-title">
  <form method="dialog" class="dialog-actions"><button class="secondary">Zurück</button></form>
  <h2 id="login-title">Bei Wilkzeit anmelden</h2>
- <form class="login" id="login-form">
+ <form class="login" id="login-form" method="post">
   <label>E-Mail<input type="email" name="email" required autocomplete="username"></label>
   <label>Passwort<input type="password" name="password" required autocomplete="current-password"></label>
+  <label class="save-password-option" hidden><input type="checkbox" name="savePassword"> Passwort auf diesem Gerät speichern</label>
+  <p class="status" id="save-password-help">Zum Speichern kannst du den Passwortmanager deines Browsers nutzen.</p>
   <button class="primary">Anmelden</button>
  </form>
  <button class="secondary" id="forgot-password" type="button">Passwort vergessen?</button>
@@ -350,6 +355,10 @@ const project='https://jezgyswrdmcpcjnpidge.supabase.co';
 const publicKey='sb_publishable_Toop_xQAlQlKtC-ou-g5hA_z9oUmGBD';
 const familyView=document.querySelector('#family-view');
 const loginForm=document.querySelector('#login-form');
+const savePassword=loginForm.elements.savePassword;
+const canSavePassword=typeof window.PasswordCredential==='function'&&typeof navigator.credentials?.store==='function';
+savePassword.closest('label').hidden=!canSavePassword;
+document.querySelector('#save-password-help').hidden=canSavePassword;
 let accessToken, expiryTimer;
 const familyApp=document.querySelector("#family-app");
 const inactivityLimit=5*60*1000;
@@ -1217,7 +1226,9 @@ loginForm.addEventListener('submit',async event=>{
  status.textContent='Anmeldung läuft …';
  try{
   const {email,password}=loginForm.elements;
-  const pending=request('/auth/v1/token?grant_type=password',{email:email.value.trim(),password:password.value});
+  const credentials={id:email.value.trim(),password:password.value};
+  const offerPasswordSave=canSavePassword&&savePassword.checked;
+  const pending=request('/auth/v1/token?grant_type=password',{email:credentials.id,password:credentials.password});
   password.value='';
   const response=await pending;
   if(!response.ok){
@@ -1229,6 +1240,10 @@ loginForm.addEventListener('submit',async event=>{
   const expiresAt=Date.now()+Number(session.expires_in??3600)*1000;
   if(!await openFamilySession(session.access_token,Date.now()+inactivityLimit,expiresAt)){
    status.textContent='Für dieses Konto ist kein Familienzugang freigeschaltet.';
+   return;
+  }
+  if(offerPasswordSave){
+   try{void navigator.credentials.store(new PasswordCredential(credentials)).catch(()=>{});}catch{}
   }
  }catch{
   status.textContent='Wilkzeit konnte keine Verbindung herstellen. Versuch es noch einmal.';
