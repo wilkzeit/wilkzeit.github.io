@@ -81,6 +81,8 @@ input{min-width:0;border:1px solid #d7c8e9;border-radius:12px;padding:11px;backg
 #family-view{width:min(100%,850px);align-self:start}.family-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
 .family-header h2{margin-bottom:8px}
 #family-profiles-dialog li{margin-block:10px}
+body:has(#family-app[data-chat-fullscreen]){overflow:hidden}
+#family-app[data-chat-fullscreen]{position:fixed;inset:0;z-index:1000;width:100%;height:100dvh;margin:0;border:0;border-radius:0}
 #family-app{width:100%;height:78svh;border:1px solid var(--line);border-radius:20px;display:block;margin-bottom:16px}
 .wilkzeit-online-dot{display:inline-block;width:.55em;height:.55em;margin-inline-start:.5em;vertical-align:.08em;border-radius:50%;background:#168a40;box-shadow:0 0 0 0 #22a65370;animation:wilkzeit-online-pulse 1.8s ease-out infinite}
 @keyframes wilkzeit-online-pulse{75%,100%{box-shadow:0 0 0 .35em #22a65300}}
@@ -707,6 +709,7 @@ function installFamilyEmoji(frame){
  const field=form?.querySelector('textarea,input:not([type]),input[type="text"]');
  if(!field||form.querySelector('[data-family-emoji-toggle]'))return;
  form.closest('.card')?.setAttribute('data-family-chat-card','');
+ (field.closest('label')??field).setAttribute('data-chat-input','');
  const button=(label,text)=>{
   const node=frame.createElement('button');
   node.type='button';
@@ -868,7 +871,12 @@ function showFamilyChatWindow(frame){
  dialog.setAttribute('aria-label','Familienchat');
  const close=frame.createElement('button');
  close.type='button';
- close.textContent='Schließen';
+ close.setAttribute('aria-label','Zurück zur vorherigen Seite');
+ close.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11 12 3l9 8M5 10v11h5v-6h4v6h5V10"/></svg>';
+ const header=frame.createElement('header');
+ const title=frame.createElement('h2');
+ title.textContent='Familienchat';
+ header.append(close,title);
  close.className='wilkzeit-chat-close';
  close.autofocus=true;
  const background=state.background??frame.createElement('div');
@@ -878,6 +886,7 @@ function showFamilyChatWindow(frame){
  close.addEventListener('click',()=>dialog.close());
  dialog.addEventListener('close',()=>{
   const tabs=Array.from(frame.querySelectorAll('nav button[data-page]')).filter(tab=>tab.dataset.page!=='Chat'&&!tab.disabled);
+  delete familyApp.dataset.chatFullscreen;
   background.replaceWith(main);
   dialog.remove();
   state.dialog=null;
@@ -886,7 +895,8 @@ function showFamilyChatWindow(frame){
   next?.click();
   next?.focus();
  });
- dialog.append(close,main);
+ dialog.append(header,main);
+ familyApp.dataset.chatFullscreen='';
  dialog.showModal();
 }
 function rememberFamilyTab(frame){
@@ -1130,6 +1140,10 @@ function drawOnlineRings(){
  installChatScrolling(frame);
  installFamilyEmoji(frame);
  showFamilyChatWindow(frame);
+ for(const heading of frame.querySelectorAll('.wilkzeit-family-chat-window .chat-message-head')){
+  const sender=heading.querySelector('strong')?.textContent.trim();
+  heading.closest('.item')?.toggleAttribute('data-chat-own',sender===activeProfileName);
+ }
  installFamilyTyping(frame);
  frame.defaultView?.wilkzeitUpdateUpcoming?.();
  for(const button of frame.querySelectorAll('button, [role="button"]')){
@@ -1165,6 +1179,7 @@ function watchProfileRings(){
  style.textContent+='\n[data-meal-start-control]{display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin-bottom:14px}[data-meal-start-control] label{display:grid;gap:4px}[data-meal-start-control] p{width:100%;margin:0}[data-meal-start-control] p:empty{display:none}';
  style.textContent+="\n[data-family-emoji-toggle]{order:-1}[data-family-chat-card]{background:color-mix(in srgb,var(--card,#faf4ff) 82%,transparent);backdrop-filter:blur(16px)}#family-emoji-picker{flex:1 0 100%;min-width:0;padding:8px;border:1px solid var(--control-border,#d7c8e9);border-radius:16px;background:var(--card,#f6efff)}#family-emoji-picker[hidden]{display:none!important}.family-emoji-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(36px,1fr));gap:2px;max-height:clamp(100px,28dvh,220px);overflow:auto;overscroll-behavior:contain}.family-emoji-grid p{grid-column:1/-1}.family-emoji-categories{display:flex;gap:2px;overflow-x:auto;border-top:1px solid var(--control-border,#d7c8e9);padding-top:4px}.family-emoji-grid button,.family-emoji-categories button{min-width:36px;min-height:38px;padding:3px;font-size:1.15rem;flex:none}.family-emoji-categories button[aria-pressed=true]{border-color:#8959c4}";
  style.textContent+="\n.wilkzeit-family-chat-window{box-sizing:border-box;width:min(680px,calc(100% - 16px));max-width:none;max-height:calc(100dvh - 16px);overflow:auto;padding:12px;border-radius:22px;border:1px solid var(--control-border,#d7c8e9);background:color-mix(in srgb,var(--card,#faf4ff) 88%,transparent);backdrop-filter:blur(16px);color:var(--ink,#30234c)}.wilkzeit-family-chat-window::backdrop{background:#29203955}.wilkzeit-family-chat-window>main{width:100%;margin:0;padding:0;min-width:0}.wilkzeit-chat-close{display:block;margin-inline-start:auto}.wilkzeit-family-chat-window [data-wilkzeit-chat-scroll]{max-height:37dvh}[data-chat-background]{width:min(100%,850px);margin-inline:auto;padding-inline:12px}";
+ style.textContent+="\n.wilkzeit-family-chat-window[open]{box-sizing:border-box;position:fixed;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr);gap:10px;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:clamp(12px,4vw,24px);overflow:hidden;border:0;border-radius:0;background:color-mix(in srgb,var(--card,#faf4ff) 90%,transparent);backdrop-filter:blur(16px);color:var(--ink,#30234c)}\n.wilkzeit-family-chat-window>header,.wilkzeit-family-chat-window>main{width:min(100%,760px);min-height:0;margin:0 auto;padding:0}\n.wilkzeit-family-chat-window>header{display:flex;align-items:center;gap:12px}.wilkzeit-family-chat-window>header h2{margin:0;font-size:clamp(23px,6vw,32px)}.wilkzeit-chat-close{display:grid;place-items:center;width:46px;height:46px;padding:0;flex:none}.wilkzeit-chat-close svg{width:24px;height:24px}\n.wilkzeit-family-chat-window>main{display:flex;flex-direction:column;overflow:hidden}.wilkzeit-family-chat-window>main>h1,.wilkzeit-family-chat-window [data-family-chat-card]>h2{display:none}\n.wilkzeit-family-chat-window [data-family-chat-card]{display:flex;flex:1;flex-direction:column;min-height:0;margin:0;padding:0;border:0;box-shadow:none;background:transparent;backdrop-filter:none}\n.wilkzeit-family-chat-window [data-wilkzeit-chat-scroll]{flex:1;min-height:0;max-height:none;margin-block:8px;overflow:auto;overscroll-behavior:contain}\n.wilkzeit-family-chat-window [data-wilkzeit-chat-scroll] .item{width:fit-content;max-width:85%;margin-inline-end:auto;margin-block-end:8px;border-radius:16px;overflow-wrap:anywhere}.wilkzeit-family-chat-window [data-wilkzeit-chat-scroll] .item[data-chat-own]{margin-inline-start:auto;margin-inline-end:0}\n.wilkzeit-family-chat-window form#chat{margin-top:auto;display:flex;align-items:end;gap:6px;flex-wrap:wrap;padding-bottom:env(safe-area-inset-bottom,0px)}.wilkzeit-family-chat-window [data-chat-input]{flex:1;min-width:0}.wilkzeit-family-chat-window form#chat button{min-height:44px}.wilkzeit-family-chat-window form#chat>button{padding-inline:10px}";
  frame.head.append(style);
  profileObserver=new MutationObserver(drawOnlineRings);
  profileObserver.observe(frame.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open','aria-current']});
@@ -1424,6 +1439,7 @@ function signOut(message=''){
  clearTimeout(expiryTimer);
  clearTimeout(idleTimer);
  idleDeadline=0;
+ delete familyApp.dataset.chatFullscreen;
  familyApp.removeAttribute("srcdoc");
  familyView.hidden=true;
  document.querySelector('#family-title').textContent='';
