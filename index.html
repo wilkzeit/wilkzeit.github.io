@@ -1140,6 +1140,15 @@ function drawOnlineRings(){
  installChatScrolling(frame);
  installFamilyEmoji(frame);
  showFamilyChatWindow(frame);
+ const chatCard=frame.querySelector('.wilkzeit-family-chat-window [data-family-chat-card]');
+ if(chatCard){
+  const members=new Set(chatTypingNames.values());
+  for(const badge of chatCard.querySelectorAll('span, strong, div, li')){
+   if(badge.closest('button, [role="button"], form, .item, [data-wilkzeit-chat-scroll]'))continue;
+   const name=badge.textContent.trim();
+   if(members.has(name)&&!Array.from(badge.children).some(child=>child.textContent.trim()===name))setOnlineDot(badge,name);
+  }
+ }
  for(const heading of frame.querySelectorAll('.wilkzeit-family-chat-window main :is(h1,h2,h3)')){
   if(heading.textContent.trim()==='Familienchat')heading.setAttribute('data-chat-duplicate-title','');
  }
