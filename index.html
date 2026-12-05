@@ -729,8 +729,7 @@ function installFamilyEmoji(frame){
  categories.setAttribute('role','group');
  categories.setAttribute('aria-label','Emoji-Kategorien');
  picker.append(heading,grid,categories);
- form.prepend(toggle);
- form.append(picker);
+ form.append(toggle,picker);
  const key='wilkzeit.chatRecentEmoji.'+calendarOwner;
  const known=new Set(Object.values(familyEmojiCatalog).flat());
  let recent=[];
@@ -1112,7 +1111,7 @@ function watchProfileRings(){
  style.textContent+='\nmain .gallery figure.tile[hidden]{display:none!important}[data-gallery-expand]{margin-block:10px 14px}';
  style.textContent+='\n[data-gallery-details]{flex:1 0 100%;min-width:0;border:1px solid var(--control-border,#d7c8e9);border-radius:14px;padding:8px 12px}[data-gallery-details] summary{font-weight:700;cursor:pointer}[data-gallery-details] [data-gallery-fields]{margin-top:10px}';
  style.textContent+='\n[data-meal-start-control]{display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin-bottom:14px}[data-meal-start-control] label{display:grid;gap:4px}[data-meal-start-control] p{width:100%;margin:0}[data-meal-start-control] p:empty{display:none}';
- style.textContent+="\n[data-family-chat-card]{background:color-mix(in srgb,var(--card,#faf4ff) 82%,transparent);backdrop-filter:blur(16px)}#family-emoji-picker{flex:1 0 100%;min-width:0;padding:8px;border:1px solid var(--control-border,#d7c8e9);border-radius:16px;background:var(--card,#f6efff)}#family-emoji-picker[hidden]{display:none!important}.family-emoji-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(36px,1fr));gap:2px;max-height:clamp(100px,28dvh,220px);overflow:auto;overscroll-behavior:contain}.family-emoji-grid p{grid-column:1/-1}.family-emoji-categories{display:flex;gap:2px;overflow-x:auto;border-top:1px solid var(--control-border,#d7c8e9);padding-top:4px}.family-emoji-grid button,.family-emoji-categories button{min-width:36px;min-height:38px;padding:3px;font-size:1.15rem;flex:none}.family-emoji-categories button[aria-pressed=true]{border-color:#8959c4}";
+ style.textContent+="\n[data-family-emoji-toggle]{order:-1}[data-family-chat-card]{background:color-mix(in srgb,var(--card,#faf4ff) 82%,transparent);backdrop-filter:blur(16px)}#family-emoji-picker{flex:1 0 100%;min-width:0;padding:8px;border:1px solid var(--control-border,#d7c8e9);border-radius:16px;background:var(--card,#f6efff)}#family-emoji-picker[hidden]{display:none!important}.family-emoji-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(36px,1fr));gap:2px;max-height:clamp(100px,28dvh,220px);overflow:auto;overscroll-behavior:contain}.family-emoji-grid p{grid-column:1/-1}.family-emoji-categories{display:flex;gap:2px;overflow-x:auto;border-top:1px solid var(--control-border,#d7c8e9);padding-top:4px}.family-emoji-grid button,.family-emoji-categories button{min-width:36px;min-height:38px;padding:3px;font-size:1.15rem;flex:none}.family-emoji-categories button[aria-pressed=true]{border-color:#8959c4}";
  frame.head.append(style);
  profileObserver=new MutationObserver(drawOnlineRings);
  profileObserver.observe(frame.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open','aria-current']});
