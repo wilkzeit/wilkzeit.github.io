@@ -838,6 +838,57 @@ function installFamilyProfilesShortcut(frame){
   return;
  }
 }
+const familyChatWindows=new WeakMap();
+function installFamilyChatWindow(frame){
+ const state={returnPage:'',background:null};
+ familyChatWindows.set(frame,state);
+ frame.addEventListener('click',event=>{
+  const tab=event.target.closest?.('nav button[data-page]');
+  if(!tab||tab.dataset.page!=='Chat'||tab.disabled||state.dialog)return;
+  state.returnPage=frame.querySelector('nav [aria-current="page"][data-page]')?.dataset.page??'';
+  const main=frame.querySelector('main');
+  if(!main||main.querySelector('form#chat'))return;
+  const background=frame.createElement('div');
+  background.dataset.chatBackground='';
+  background.className=main.className;
+  background.inert=true;
+  background.setAttribute('aria-hidden','true');
+  background.append(...Array.from(main.children,child=>child.cloneNode(true)));
+  for(const node of background.querySelectorAll('[id]'))node.removeAttribute('id');
+  state.background=background;
+ },true);
+}
+function showFamilyChatWindow(frame){
+ const state=familyChatWindows.get(frame);
+ const form=frame.querySelector('main form#chat');
+ if(!state||!form||state.dialog)return;
+ const main=form.closest('main');
+ const dialog=frame.createElement('dialog');
+ dialog.className='wilkzeit-family-chat-window';
+ dialog.setAttribute('aria-label','Familienchat');
+ const close=frame.createElement('button');
+ close.type='button';
+ close.textContent='Schließen';
+ close.className='wilkzeit-chat-close';
+ close.autofocus=true;
+ const background=state.background??frame.createElement('div');
+ main.before(background);
+ background.after(dialog);
+ state.dialog=dialog;
+ close.addEventListener('click',()=>dialog.close());
+ dialog.addEventListener('close',()=>{
+  const tabs=Array.from(frame.querySelectorAll('nav button[data-page]')).filter(tab=>tab.dataset.page!=='Chat'&&!tab.disabled);
+  background.replaceWith(main);
+  dialog.remove();
+  state.dialog=null;
+  state.background=null;
+  const next=tabs.find(tab=>tab.dataset.page===state.returnPage)??tabs[0];
+  next?.click();
+  next?.focus();
+ });
+ dialog.append(close,main);
+ dialog.showModal();
+}
 function rememberFamilyTab(frame){
  const current=frame?.querySelector('nav [aria-current="page"][data-page]')?.dataset.page;
  if(!current)return;
@@ -1078,6 +1129,7 @@ function drawOnlineRings(){
  showMealStart(frame);
  installChatScrolling(frame);
  installFamilyEmoji(frame);
+ showFamilyChatWindow(frame);
  installFamilyTyping(frame);
  frame.defaultView?.wilkzeitUpdateUpcoming?.();
  for(const button of frame.querySelectorAll('button, [role="button"]')){
@@ -1112,9 +1164,11 @@ function watchProfileRings(){
  style.textContent+='\n[data-gallery-details]{flex:1 0 100%;min-width:0;border:1px solid var(--control-border,#d7c8e9);border-radius:14px;padding:8px 12px}[data-gallery-details] summary{font-weight:700;cursor:pointer}[data-gallery-details] [data-gallery-fields]{margin-top:10px}';
  style.textContent+='\n[data-meal-start-control]{display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin-bottom:14px}[data-meal-start-control] label{display:grid;gap:4px}[data-meal-start-control] p{width:100%;margin:0}[data-meal-start-control] p:empty{display:none}';
  style.textContent+="\n[data-family-emoji-toggle]{order:-1}[data-family-chat-card]{background:color-mix(in srgb,var(--card,#faf4ff) 82%,transparent);backdrop-filter:blur(16px)}#family-emoji-picker{flex:1 0 100%;min-width:0;padding:8px;border:1px solid var(--control-border,#d7c8e9);border-radius:16px;background:var(--card,#f6efff)}#family-emoji-picker[hidden]{display:none!important}.family-emoji-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(36px,1fr));gap:2px;max-height:clamp(100px,28dvh,220px);overflow:auto;overscroll-behavior:contain}.family-emoji-grid p{grid-column:1/-1}.family-emoji-categories{display:flex;gap:2px;overflow-x:auto;border-top:1px solid var(--control-border,#d7c8e9);padding-top:4px}.family-emoji-grid button,.family-emoji-categories button{min-width:36px;min-height:38px;padding:3px;font-size:1.15rem;flex:none}.family-emoji-categories button[aria-pressed=true]{border-color:#8959c4}";
+ style.textContent+="\n.wilkzeit-family-chat-window{box-sizing:border-box;width:min(680px,calc(100% - 16px));max-width:none;max-height:calc(100dvh - 16px);overflow:auto;padding:12px;border-radius:22px;border:1px solid var(--control-border,#d7c8e9);background:color-mix(in srgb,var(--card,#faf4ff) 88%,transparent);backdrop-filter:blur(16px);color:var(--ink,#30234c)}.wilkzeit-family-chat-window::backdrop{background:#29203955}.wilkzeit-family-chat-window>main{width:100%;margin:0;padding:0;min-width:0}.wilkzeit-chat-close{display:block;margin-inline-start:auto}.wilkzeit-family-chat-window [data-wilkzeit-chat-scroll]{max-height:37dvh}[data-chat-background]{width:min(100%,850px);margin-inline:auto;padding-inline:12px}";
  frame.head.append(style);
  profileObserver=new MutationObserver(drawOnlineRings);
  profileObserver.observe(frame.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open','aria-current']});
+ installFamilyChatWindow(frame);
  restoreFamilyTab(frame);
  drawOnlineRings();
 }
