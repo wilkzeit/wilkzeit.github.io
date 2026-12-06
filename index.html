@@ -1694,3 +1694,132 @@ startMusic();
 </script>
 </body>
 </html>
+
+<script>
+(() => {
+  const marker = /^📷 Foto · ([a-f0-9-]{36})$/;
+  const limit = 250000;
+  async function imageRequest(id, jpeg) {
+    const token = accessToken;
+    if (!token || !checkIdle(false)) throw new Error('Bitte erneut anmelden.');
+    const response = await request('/rest/v1/rpc/wilkzeit_chat_image', {p_id:id,p_jpeg:jpeg}, token);
+    if (!response.ok || token !== accessToken) throw new Error('Das Foto konnte nicht übertragen werden.');
+    return response.json();
+  }
+  async function encodePhoto(file) {
+    if (!file.type.startsWith('image/') || file.size > 20000000) throw new Error('Bitte wähle ein Bild bis 20 MB.');
+    const photo = await createImageBitmap(file);
+    try {
+      const canvas = document.createElement('canvas');
+      const scale = Math.min(1, 1200 / Math.max(photo.width, photo.height));
+      canvas.width = Math.max(1, Math.round(photo.width * scale));
+      canvas.height = Math.max(1, Math.round(photo.height * scale));
+      const context = canvas.getContext('2d');
+      context.fillStyle = '#fff';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(photo, 0, 0, canvas.width, canvas.height);
+      for (const quality of [.84,.65,.45,.3]) {
+        const data = canvas.toDataURL('image/jpeg',quality);
+        const jpeg = data.slice(data.indexOf(',')+1);
+        if (atob(jpeg).length <= limit) return jpeg;
+      }
+      throw new Error('Das Foto ist zu groß. Bitte wähle ein kleineres Bild.');
+    } finally { photo.close(); }
+  }
+  function button(doc, label, title=label) {
+    const node = doc.createElement('button');
+    node.type = 'button';
+    node.className = 'secondary';
+    node.textContent = label;
+    node.setAttribute('aria-label',title);
+    return node;
+  }
+  function photoNode(doc, jpeg) {
+    const photo = doc.createElement('img');
+    photo.alt = 'Foto aus dem Familienchat';
+    photo.src = 'data:image/jpeg;base64,' + jpeg;
+    photo.style.cssText = 'display:block;max-width:100%;max-height:70vh;object-fit:contain;';
+    return photo;
+  }
+  function showPhoto(doc, jpeg) {
+    const dialog = doc.createElement('dialog');
+    const close = button(doc,'Schließen');
+    close.onclick = () => dialog.close();
+    dialog.append(close,photoNode(doc,jpeg));
+    dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+    doc.body.append(dialog);
+    dialog.showModal();
+  }
+  function install(doc) {
+    const form = doc.querySelector('main form#chat');
+    if (!form) return;
+    const send = Array.from(form.querySelectorAll('button')).find(node => node.type === 'submit');
+    if (send && !form.querySelector('[data-chat-photo]')) {
+      const attach = button(doc,'📎','Foto anhängen');
+      attach.dataset.chatPhoto = '';
+      const picker = doc.createElement('input');
+      picker.type='file'; picker.accept='image/*'; picker.hidden=true;
+      attach.onclick=()=>picker.click();
+      picker.onchange=async()=>{
+        const file=picker.files[0];
+        picker.value='';
+        if (!file) return;
+        attach.disabled=true;
+        try {
+          const jpeg=await encodePhoto(file);
+          if (!form.isConnected) return;
+          const id=crypto.randomUUID();
+          const preview=doc.createElement('dialog');
+          const cancel=button(doc,'Abbrechen');
+          const publish=button(doc,'Foto senden');
+          const status=doc.createElement('p');
+          status.setAttribute('role','status');
+          cancel.onclick=()=>preview.close();
+          publish.onclick=async()=>{
+            publish.disabled=true; cancel.disabled=true;
+            status.textContent='Foto wird gesendet …';
+            try { await imageRequest(id,jpeg); preview.close(); }
+            catch(error) { status.textContent=error.message; publish.disabled=false; cancel.disabled=false; }
+          };
+          preview.addEventListener('cancel',event=>{if(publish.disabled)event.preventDefault();});
+          preview.addEventListener('close',()=>preview.remove(),{once:true});
+          preview.append(photoNode(doc,jpeg),status,cancel,publish);
+          doc.body.append(preview);
+          preview.showModal();
+        } catch(error) { doc.defaultView.alert(error.message || 'Dieses Bild konnte nicht geöffnet werden.'); }
+        finally { attach.disabled=false; }
+      };
+      send.before(attach,picker);
+    }
+    for (const heading of doc.querySelectorAll('.chat-message-head')) {
+      const message=heading.closest('.item');
+      for (const text of message?.childNodes ?? []) {
+        if (text.nodeType!==3) continue;
+        const match=marker.exec(text.textContent.trim());
+        if (!match) continue;
+        const open=button(doc,'📷 Foto öffnen');
+        open.onclick=async()=>{
+          open.disabled=true;
+          try {
+            const jpeg=await imageRequest(match[1],null);
+            if (!jpeg) throw new Error('Dieses Foto ist nicht mehr verfügbar.');
+            if (open.isConnected) showPhoto(doc,jpeg);
+          } catch(error) { if (open.isConnected) open.textContent=error.message; }
+          finally { open.disabled=false; }
+        };
+        text.replaceWith(open);
+        break;
+      }
+    }
+  }
+  let observer;
+  familyApp.addEventListener('load',()=>{
+    observer?.disconnect();
+    const doc=familyApp.contentDocument;
+    if(!doc?.body)return;
+    observer=new MutationObserver(()=>install(doc));
+    observer.observe(doc.body,{childList:true,subtree:true});
+    install(doc);
+  });
+})();
+</script>
