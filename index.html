@@ -635,6 +635,29 @@ function installChatScrolling(frame){
   scroller.setAttribute('aria-label','Chatverlauf');
  }
  if(!scroller)return;
+ const chatHeader=scroller.closest('.wilkzeit-family-chat-window')?.querySelector(':scope > header');
+ if(chatHeader&&!chatHeader.querySelector('[data-chat-scroll-top]')){
+  const top=frame.createElement('button');
+  top.type='button';
+  top.dataset.chatScrollTop='';
+  top.setAttribute('aria-label','Im Chat nach oben');
+  top.textContent='↑';
+  top.style.cssText='min-width:44px;min-height:44px;padding:0;flex:none;transition:opacity .2s';
+  let fadeTimer;
+  const update=()=>{top.hidden=scroller.scrollTop<=0;};
+  scroller.addEventListener('scroll',()=>{
+   update();
+   top.style.opacity='.45';
+   clearTimeout(fadeTimer);
+   fadeTimer=setTimeout(()=>{top.style.opacity='.82';},200);
+  },{passive:true});
+  top.addEventListener('click',()=>{
+   chatFollowsLatest=false;
+   scroller.scrollTo({top:0,behavior:frame.defaultView.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+  });
+  chatHeader.append(top);
+  update();
+ }
  if(!chatScrollBound.has(scroller)){
   chatScrollBound.add(scroller);
   scroller.addEventListener('scroll',()=>{
