@@ -7,7 +7,7 @@
 <script>
 try{
  const fragment=new URLSearchParams(location.hash.slice(1));
- const saved=JSON.parse(sessionStorage.getItem('wilkzeit.familySession'));
+ const saved=JSON.parse(localStorage.getItem('wilkzeit.familySession'));
  if(!fragment.has('access_token')&&!fragment.has('error')&&!fragment.has('error_code')&&
     typeof saved?.token==='string'&&Number.isFinite(saved.deadline)&&Number.isFinite(saved.expiresAt)&&
     Date.now()<Math.min(saved.deadline,saved.expiresAt)){
@@ -363,13 +363,13 @@ savePassword.closest('label').hidden=!canSavePassword;
 document.querySelector('#save-password-help').hidden=canSavePassword;
 let accessToken, expiryTimer;
 const familyApp=document.querySelector("#family-app");
-const inactivityLimit=5*60*1000;
+const inactivityLimit=10*60*1000;
 let idleDeadline=0,idleTimer;
 function checkIdle(reschedule=true){
  if(!accessToken)return false;
  const remaining=idleDeadline-Date.now();
  if(remaining<=0){
-  signOut('Du wurdest nach 5 Minuten Inaktivität abgemeldet.');
+  signOut('Du wurdest nach 10 Minuten Inaktivität abgemeldet.');
   return false;
  }
  if(reschedule){
@@ -1278,14 +1278,14 @@ const familySessionKey='wilkzeit.familySession';
 let sessionExpiresAt=0;
 function saveFamilySession(){
  try{
-  sessionStorage.setItem(familySessionKey,JSON.stringify({token:accessToken,deadline:idleDeadline,expiresAt:sessionExpiresAt}));
+  localStorage.setItem(familySessionKey,JSON.stringify({token:accessToken,deadline:idleDeadline,expiresAt:sessionExpiresAt}));
  }catch{
   // The current page still works when browser storage is unavailable.
  }
 }
 function forgetFamilySession(){
  try{
-  sessionStorage.removeItem(familySessionKey);
+  localStorage.removeItem(familySessionKey);
   sessionStorage.removeItem(familyTabKey);
  }catch{}
 }
@@ -1298,7 +1298,7 @@ familyApp.addEventListener('load',()=>{
 });
 async function restoreFamilySession(){
  let saved;
- try{saved=JSON.parse(sessionStorage.getItem(familySessionKey))}catch{}
+ try{saved=JSON.parse(localStorage.getItem(familySessionKey))}catch{}
  if(!saved){finishFamilyLoading();return;}
  const {token,deadline,expiresAt}=saved;
  if(typeof token!=='string'||!Number.isFinite(deadline)||!Number.isFinite(expiresAt)||Date.now()>=Math.min(deadline,expiresAt)){
@@ -1382,8 +1382,25 @@ async function openFamilySession(token,deadline,expiresAt){
   document.querySelector('#family-title').focus();
   return true;
 }
+let autoLoginTimer;
+const loginPassword=loginForm.elements.password;
+loginPassword.setAttribute('enterkeyhint','go');
+function scheduleLogin(event){
+ clearTimeout(autoLoginTimer);
+ if(event.isComposing)return;
+ const {email,password}=loginForm.elements;
+ if(!email.value.trim()||!email.validity.valid||!password.value)return;
+ autoLoginTimer=setTimeout(()=>{
+  if(login.open&&!loginForm.querySelector('button').disabled&&loginForm.checkValidity())loginForm.requestSubmit();
+ },1500);
+}
+loginForm.elements.email.addEventListener('input',scheduleLogin);
+loginPassword.addEventListener('input',scheduleLogin);
+loginPassword.addEventListener('compositionend',scheduleLogin);
+login.addEventListener('close',()=>clearTimeout(autoLoginTimer));
 loginForm.addEventListener('submit',async event=>{
  event.preventDefault();
+ clearTimeout(autoLoginTimer);
  const button=loginForm.querySelector('button');
  if(button.disabled)return;
  const closeButton=login.querySelector('.dialog-actions button');
@@ -1394,7 +1411,6 @@ loginForm.addEventListener('submit',async event=>{
   const credentials={id:email.value.trim(),password:password.value};
   const offerPasswordSave=canSavePassword&&savePassword.checked;
   const pending=request('/auth/v1/token?grant_type=password',{email:credentials.id,password:credentials.password});
-  password.value='';
   const response=await pending;
   if(!response.ok){
    status.textContent=response.status===400||response.status===401?'Die Anmeldung ist fehlgeschlagen. Prüfe E-Mail und Passwort.':'Die Anmeldung ist gerade nicht verfügbar.';
@@ -1407,6 +1423,7 @@ loginForm.addEventListener('submit',async event=>{
    status.textContent='Für dieses Konto ist kein Familienzugang freigeschaltet.';
    return;
   }
+  password.value='';
   if(offerPasswordSave){
    try{void navigator.credentials.store(new PasswordCredential(credentials)).catch(()=>{});}catch{}
   }
@@ -1821,5 +1838,64 @@ startMusic();
     observer.observe(doc.body,{childList:true,subtree:true});
     install(doc);
   });
+})();
+</script>
+
+<style>
+[data-wilkzeit-top]{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:900;min-width:44px;min-height:44px;border:1px solid currentColor;border-radius:14px;background:#f0eafa;color:#482f78;font:inherit;opacity:.82;transition:opacity .2s ease;cursor:pointer}
+[data-wilkzeit-top][data-moving]{opacity:.45}
+[data-wilkzeit-top]:focus-visible{opacity:1}
+[data-wilkzeit-patchnotes]{margin-top:8px;font-size:.85rem}
+@media(prefers-color-scheme:dark){[data-wilkzeit-top]{background:#302343;color:#f0dbff}}
+</style>
+<script>
+(()=>{
+ const frame=document.querySelector('#family-app');
+ const topButton=document.createElement('button');
+ topButton.type='button';
+ topButton.dataset.wilkzeitTop='';
+ topButton.setAttribute('aria-label','Nach oben');
+ topButton.textContent='↑';
+ topButton.hidden=true;
+ document.body.append(topButton);
+ let movingTimer;
+ let contentWindow;
+ function refresh(scrollEvent){
+  const chat=frame.hasAttribute('data-chat-fullscreen');
+  topButton.hidden=chat||(!window.scrollY&&!contentWindow?.scrollY);
+  if(!scrollEvent||topButton.hidden)return;
+  topButton.dataset.moving='';
+  clearTimeout(movingTimer);
+  movingTimer=setTimeout(()=>delete topButton.dataset.moving,200);
+ }
+ topButton.addEventListener('click',()=>{
+  const behavior=matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth';
+  window.scrollTo({top:0,behavior});
+  contentWindow?.scrollTo({top:0,behavior});
+ });
+ window.addEventListener('scroll',refresh,{passive:true});
+ frame.addEventListener('load',()=>{
+  contentWindow=frame.contentWindow;
+  contentWindow?.addEventListener('scroll',refresh,{passive:true});
+  refresh();
+ });
+ new MutationObserver(()=>refresh()).observe(frame,{attributes:true,attributeFilter:['data-chat-fullscreen']});
+ function addPatchnotes(){
+  const update=document.querySelector('[data-wilkzeit-update]');
+  if(!update||document.querySelector('[data-wilkzeit-patchnotes]'))return;
+  const details=document.createElement('details');
+  details.dataset.wilkzeitPatchnotes='';
+  const summary=document.createElement('summary');
+  summary.textContent='Was ist neu?';
+  const body=document.createElement('p');
+  body.textContent='Direktanmeldung nach der Eingabe, zehn Minuten bis zur automatischen Abmeldung und ein Nach-oben-Pfeil im Familienbereich.';
+  details.append(summary,body);
+  update.after(details);
+ }
+ new MutationObserver(addPatchnotes).observe(document.body,{childList:true,subtree:true});
+ addPatchnotes();
+ window.addEventListener('storage',event=>{
+  if(event.key==='wilkzeit.familySession'&&event.newValue===null&&typeof accessToken==='string'&&accessToken)signOut('Du wurdest abgemeldet.');
+ });
 })();
 </script>
