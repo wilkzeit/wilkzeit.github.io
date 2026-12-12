@@ -169,6 +169,19 @@ input,textarea,[contenteditable]:not([contenteditable="false"]){-webkit-user-sel
  html[data-theme=dark] nav button:not([aria-current=page]),html[data-theme=dark] input:not([type=checkbox]),html[data-theme=dark] textarea,html[data-theme=dark] select{
   background-color:var(--control);color:var(--ink);border-color:var(--control-border);
  }
+ html[data-theme=dark] select option,
+ html[data-theme=dark] select optgroup{background:#fbf7ff;color:#2f2447}
+ html[data-theme=dark] :is(input,textarea)::placeholder{color:#c9bdd8;opacity:1}
+ @supports (appearance:base-select) and selector(::picker(select)){
+  html[data-theme=dark] select::picker(select){
+   background:#292036;color:#f3ecfa;border-color:#5b486e;box-shadow:0 12px 32px #110c1b99;
+  }
+  html[data-theme=dark] select :is(option,optgroup){background:#292036;color:#f3ecfa}
+  html[data-theme=dark] select option:is(:hover,:focus-visible){background:#422f55}
+  html[data-theme=dark] select option:checked{background:#53396e;color:#fff}
+  html[data-theme=dark] select::picker-icon,
+  html[data-theme=dark] select option::checkmark{color:#cfb4ff}
+ }
  html[data-theme=dark] .calendar .day{background:#382d48;color:var(--ink)}
  html[data-theme=dark] .calendar .day.is-past{background:#242031;color:var(--muted)}
  html[data-theme=dark] .calendar .day.active,html[data-theme=dark] .calendar .day.is-past.active{background:#553c76;color:var(--ink)}
@@ -583,7 +596,7 @@ function installPrintButtons(frame){
  }
 }
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
-const profileUpdate='In den Profileinstellungen stehen Hell, Dunkel und Automatisch zur Auswahl. Neue Profilfotos lassen sich vor dem Speichern zoomen und ausrichten.';
+const profileUpdate='In den Profileinstellungen stehen Hell, Dunkel und Automatisch zur Auswahl. Neue Profilfotos lassen sich vor dem Speichern zoomen und ausrichten. Auswahllisten sind im Dunkelmodus besser lesbar.';
 let themeChoice='auto';
 function applyTheme(){
  const dark=themeChoice==='dark'||(themeChoice==='auto'&&systemTheme.matches);
