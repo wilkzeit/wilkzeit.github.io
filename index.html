@@ -107,15 +107,75 @@ body:has(#family-app[data-chat-fullscreen]){overflow:hidden}
 #gallery-photo-dialog{width:min(920px,calc(100% - 24px));padding:clamp(12px,3vw,24px)}
 #gallery-photo-dialog img{display:block;width:100%;max-height:68dvh;object-fit:contain;background:#7771;border-radius:12px}
 #gallery-photo-dialog p{white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:0}
+
+@media screen and (prefers-color-scheme:dark){
+ :root{color-scheme:dark;--ink:#f2eaf9;--purple:#c3a0ff;--surface:#251e32;--line:#554464}
+ body{background:radial-gradient(ellipse at top right,#203243,transparent 58%),linear-gradient(140deg,#2c1e39,#15131e 70%)}
+ main{background:#211b2bea;border-color:var(--line)}
+ dialog,.guest-overview{background:var(--surface);color:var(--ink);border-color:var(--line)}
+ dialog::backdrop{background:#080610aa}
+ input,#guest-enter,#guest-view nav button,.secondary{background:#322840;color:var(--ink);border-color:var(--line)}
+ .status{color:#d5c7e2}
+ .guest-hero{background-color:#302339;background-image:linear-gradient(135deg,#402c4b,#2a2439)}
+ .brand-word span,h1 span{color:color-mix(in srgb,var(--letter),white 47%)}
+}
 </style>
 <style id="wilkzeit-touch-style">
 body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 input,textarea,[contenteditable]:not([contenteditable="false"]){-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 </style>
+<style id="wilkzeit-family-theme" media="not all">
+.hero .people:has(.profile-link){
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;
+}
+.hero .people .profile-link{
+ --avatar-size:clamp(20px,6vw,30px);
+ display:flex;justify-content:flex-start;align-items:center;gap:clamp(3px,1vw,6px);
+ min-width:0;min-height:44px;padding:4px clamp(4px,1.3vw,8px);
+ font-size:clamp(12px,3.55vw,16px);text-align:left;
+}
+.hero .profile-link .wilkzeit-home-avatar{
+ width:var(--avatar-size);height:var(--avatar-size);margin:0;
+}
+.hero .profile-link:not(:has(.wilkzeit-home-avatar:not([hidden])))::before{
+ content:"";flex:0 0 var(--avatar-size);
+}
+.hero .profile-link .dot,.hero .profile-link .wilkzeit-online-dot{flex:none}
+.hero .profile-link .wilkzeit-online-dot{margin-inline-start:auto}
+@media screen and (prefers-color-scheme:dark){
+ :root{
+  color-scheme:dark;--ink:#f3ecfa;--muted:#c9bdd8;--purple:#c3a0ff;
+  --line:#554464;--bg:#181420;--card:#292036;--surface:#292036;
+  --control:#352943;--control-border:#5b486e;--control-ink:#ede0fa;
+  --accent:linear-gradient(130deg,#7650bb,#5a3899);
+ }
+ body{color:var(--ink);background:radial-gradient(ellipse at top right,#213345,transparent 58%),linear-gradient(135deg,#2b1d38,#171420 75%)}
+ .hero{background-color:#39263f;background-image:linear-gradient(110deg,#3b2945eF,#302438e8),var(--hero-art)}
+ .card,.card.upcoming,dialog,.tile,.profile-settings[open]{background:var(--surface);color:var(--ink);border-color:var(--control-border)}
+ .item,.checklist li,.family-profile-heading{
+  background:color-mix(in srgb,var(--tint,#cbb6e8) 12%,#231a31);color:var(--ink);
+  border-inline-start-color:color-mix(in srgb,var(--color,#a989d1),white 25%);
+ }
+ .person,.profile-link,.chat-mention,#chat-mentions button{
+  background:color-mix(in srgb,var(--tint,#cbb6e8) 16%,#261c32);
+  color:color-mix(in srgb,var(--color,#ac89d8),white 55%);
+ }
+ nav button:not([aria-current=page]),input:not([type=checkbox]),textarea,select{
+  background-color:var(--control);color:var(--ink);border-color:var(--control-border);
+ }
+ .calendar .day{background:#382d48;color:var(--ink)}
+ .calendar .day.is-past{background:#242031;color:var(--muted)}
+ .calendar .day.active,.calendar .day.is-past.active{background:#553c76;color:var(--ink)}
+ .brand-word span{color:color-mix(in srgb,var(--letter),white 47%)}
+ body .wilkzeit-family-chat-window [data-chat-own]{background:#422b54}
+ body [data-family-chat-card] form#chat textarea{background:#30243c;color:var(--ink)}
+}
+</style>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="./wilkzeit-192.png">
 <link rel="apple-touch-icon" href="./wilkzeit-192.png">
-<meta name="theme-color" content="#f1eafa">
+<meta name="theme-color" content="#f1eafa" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#181420" media="(prefers-color-scheme:dark)">
 </head>
 <body>
 <p id="family-loading" role="status">Wilkzeit wird geladen …</p>
@@ -1399,7 +1459,8 @@ async function openFamilySession(token,deadline,expiresAt){
   const familyHtml=familySource.replace(/\bconst(\s+mealAnchor\s*=)/,'let$1')
    .replace(/function mealPlan\(\)\s*\{[\s\S]*?(?=const recipeDialog)/,part=>part.replaceAll('weekdays[day]','wilkzeitMealWeekday(day)'))
    .replace(/<\/body>/i,()=>'<script>'+upcomingScript+mealStartScript+'</scr'+'ipt></body>');
-  familyApp.srcdoc=familyHtml.replace(/\bprofile\s*=\s*(['"])Patrick\1/,()=> 'profile='+JSON.stringify(own.display_name));
+  const familyTheme=document.querySelector('#wilkzeit-family-theme').textContent;
+  familyApp.srcdoc=familyHtml.replace(/<\/head>/i,()=>'<style>'+familyTheme+'</style></head>').replace(/\bprofile\s*=\s*(['"])Patrick\1/,()=> 'profile='+JSON.stringify(own.display_name));
   syncPresence();
   upcomingTimer=setInterval(()=>familyApp.contentWindow?.wilkzeitUpdateUpcoming?.(),15000);
   presenceTimer=setInterval(syncPresence,25000);
