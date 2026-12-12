@@ -156,9 +156,9 @@ input,textarea,[contenteditable]:not([contenteditable="false"]){-webkit-user-sel
  <form class="login" id="login-form" method="post">
   <label>E-Mail<input type="email" name="email" required autocomplete="username"></label>
   <label>Passwort<input type="password" name="password" required autocomplete="current-password"></label>
-  <label class="save-password-option" hidden><input type="checkbox" name="savePassword"> Passwort auf diesem Gerät speichern</label>
   <p class="status" id="save-password-help">Zum Speichern kannst du den Passwortmanager deines Browsers nutzen.</p>
-  <button class="primary">Anmelden</button>
+  <button class="primary" type="submit">Anmelden</button>
+  <label class="save-password-option" hidden><input type="checkbox" name="savePassword"> Passwort auf diesem Gerät speichern</label>
  </form>
  <button class="secondary" id="forgot-password" type="button">Passwort vergessen?</button>
  <form class="login" id="recovery-form" hidden>
@@ -361,6 +361,17 @@ const publicKey='sb_publishable_Toop_xQAlQlKtC-ou-g5hA_z9oUmGBD';
 const familyView=document.querySelector('#family-view');
 const loginForm=document.querySelector('#login-form');
 const savePassword=loginForm.elements.savePassword;
+const loginSubmit=loginForm.querySelector('button[type="submit"]');
+new MutationObserver(records=>{
+ for(const record of records){
+  for(const node of record.addedNodes){
+   if(node.nodeName==='BUTTON'&&node.type==='button'&&
+      node.textContent.trim()==='Gespeicherte Anmeldung auswählen'&&node.nextElementSibling!==loginSubmit){
+    loginSubmit.before(node);
+   }
+  }
+ }
+}).observe(loginForm,{childList:true});
 const canSavePassword=typeof window.PasswordCredential==='function'&&typeof navigator.credentials?.store==='function';
 savePassword.closest('label').hidden=!canSavePassword;
 document.querySelector('#save-password-help').hidden=canSavePassword;
@@ -1299,7 +1310,7 @@ window.wilkzeitChat=async function(payload){
  return response.json();
 };
 login.addEventListener('cancel',event=>{
- if(loginForm.querySelector('button').disabled||recoveryForm.querySelector('button').disabled)event.preventDefault();
+ if(loginSubmit.disabled||recoveryForm.querySelector('button').disabled)event.preventDefault();
 });
 const familySessionKey='wilkzeit.familySession';
 let sessionExpiresAt=0;
@@ -1426,7 +1437,7 @@ function scheduleLogin(event){
  autoLoginTimer=setTimeout(()=>{
   const current=loginValues();
   if(current[0]!==values[0]||current[1]!==values[1]){scheduleLogin();return}
-  if(login.open&&!loginForm.hidden&&!loginForm.querySelector('button').disabled&&loginForm.checkValidity())loginForm.requestSubmit();
+  if(login.open&&!loginForm.hidden&&!loginSubmit.disabled&&loginForm.checkValidity())loginForm.requestSubmit();
  },event?1500:250);
 }
 loginForm.addEventListener('input',scheduleLogin);
@@ -1448,7 +1459,7 @@ loginForm.addEventListener('submit',async event=>{
  event.preventDefault();
  clearTimeout(autoLoginTimer);
  observedLogin=loginValues();
- const button=loginForm.querySelector('button');
+ const button=loginSubmit;
  if(button.disabled)return;
  const closeButton=login.querySelector('.dialog-actions button');
  button.disabled=closeButton.disabled=true;
