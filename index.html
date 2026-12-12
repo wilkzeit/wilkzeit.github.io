@@ -387,11 +387,12 @@ function recordInput(event){
   return;
  }
  idleDeadline=Date.now()+inactivityLimit;
+ checkIdle();
  saveFamilySession();
 }
 function watchInput(target){
- for(const type of ['pointerdown','keydown','input','change','click','scroll','wheel']){
-  target.addEventListener(type,recordInput,{capture:true});
+ for(const type of ['pointerdown','keydown','wheel','touchmove']){
+  target.addEventListener(type,recordInput,{capture:true,passive:type==='touchmove'||type==='wheel'});
  }
 }
 watchInput(document);
@@ -1405,25 +1406,45 @@ async function openFamilySession(token,deadline,expiresAt){
   document.querySelector('#family-title').focus();
   return true;
 }
-let autoLoginTimer;
+let autoLoginTimer, autofillWatcher, observedLogin;
 const loginPassword=loginForm.elements.password;
 loginPassword.setAttribute('enterkeyhint','go');
-function scheduleLogin(event){
- clearTimeout(autoLoginTimer);
- if(event.isComposing)return;
+function loginValues(){
  const {email,password}=loginForm.elements;
- if(!email.value.trim()||!email.validity.valid||!password.value)return;
+ return [email.value.trim(),password.value];
+}
+function scheduleLogin(event){
+ if(!login.open||loginForm.hidden||event?.isComposing)return;
+ const values=loginValues();
+ if(values[0]===observedLogin?.[0]&&values[1]===observedLogin?.[1])return;
+ observedLogin=values;
+ clearTimeout(autoLoginTimer);
+ if(!values[0]||!values[1]||!loginForm.checkValidity())return;
  autoLoginTimer=setTimeout(()=>{
-  if(login.open&&!loginForm.querySelector('button').disabled&&loginForm.checkValidity())loginForm.requestSubmit();
+  const current=loginValues();
+  if(current[0]!==values[0]||current[1]!==values[1]){scheduleLogin();return}
+  if(login.open&&!loginForm.hidden&&!loginForm.querySelector('button').disabled&&loginForm.checkValidity())loginForm.requestSubmit();
  },1500);
 }
-loginForm.elements.email.addEventListener('input',scheduleLogin);
-loginPassword.addEventListener('input',scheduleLogin);
+loginForm.addEventListener('input',scheduleLogin);
+loginForm.addEventListener('change',scheduleLogin);
 loginPassword.addEventListener('compositionend',scheduleLogin);
-login.addEventListener('close',()=>clearTimeout(autoLoginTimer));
+new MutationObserver(()=>{
+ if(login.open&&!autofillWatcher){
+  scheduleLogin();
+  autofillWatcher=setInterval(scheduleLogin,250);
+ }
+}).observe(login,{attributes:true,attributeFilter:['open']});
+login.addEventListener('close',()=>{
+ clearTimeout(autoLoginTimer);
+ clearInterval(autofillWatcher);
+ autofillWatcher=undefined;
+ observedLogin=undefined;
+});
 loginForm.addEventListener('submit',async event=>{
  event.preventDefault();
  clearTimeout(autoLoginTimer);
+ observedLogin=loginValues();
  const button=loginForm.querySelector('button');
  if(button.disabled)return;
  const closeButton=login.querySelector('.dialog-actions button');
@@ -1911,7 +1932,7 @@ startMusic();
   const summary=document.createElement('summary');
   summary.textContent='Was ist neu?';
   const body=document.createElement('p');
-  body.textContent='Direktanmeldung, zehn Minuten bis zur automatischen Abmeldung und ein Nach-oben-Pfeil inklusive Vollbildchat. Abgehakte Einkaufsartikel gesammelt löschen, Einzelmengen sehen, Wochen nach Gerichtskategorien planen und Rezepte mit eigenen Fotos bearbeiten.';
+  body.textContent='12. Dezember 2026 · Gespeicherte Zugangsdaten lösen die Anmeldung automatisch aus. Die automatische Abmeldung greift nach zehn Minuten ohne Bedienung. Die Einkaufsliste speichert Änderungen zuverlässiger. Mengen lassen sich beim Hinzufügen angeben und später per Stift ändern.';
   details.append(summary,body);
   update.after(details);
  }
