@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="de">
 <head>
+<link rel="preconnect" href="https://jezgyswrdmcpcjnpidge.supabase.co" crossorigin>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Wilkzeit</title>
@@ -40,6 +41,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #a66ee6;outline-offse
 .spark:first-of-type{left:19%;top:14%}
 .spark:nth-of-type(2){right:18%;top:22%;color:#bd654795}
 .falling .block{animation:tumble var(--duration) cubic-bezier(.45,.03,.8,.57) var(--delay) both}
+.falling.fast-entry .block{animation-duration:calc(var(--duration) * .4);animation-delay:calc(var(--delay) * .4)}
 .falling .spark{opacity:0;transition:opacity .25s}
 @keyframes tumble{0%{transform:rotate(var(--tilt));opacity:1}24%{transform:translate(calc(var(--dx)*.12cqw),-2cqw) rotate(calc(var(--tilt) + var(--spin)*.14))}79%{opacity:1}100%{transform:translate(calc(var(--dx)*1cqw),calc(var(--drop)*1cqw)) rotate(var(--spin));opacity:0}}
 dialog{width:min(440px,calc(100% - 32px));max-height:calc(100svh - 32px);overflow:auto;border:1px solid var(--line);border-radius:24px;padding:24px;background:linear-gradient(145deg,#fffaff,#f5eafa 72%,#e9f7f2);color:var(--ink);box-shadow:0 25px 80px #49377055}
@@ -318,6 +320,7 @@ function leaveEntry(asGuest){
  guestEnter.disabled=true;
  enter.textContent='Moment …';
  intro.classList.add('falling');
+ intro.classList.toggle('fast-entry',!asGuest);
  setTimeout(()=>{
   pauseMusic();
   if(asGuest){
@@ -328,7 +331,7 @@ function leaveEntry(asGuest){
   }
   login.showModal();
   document.querySelector('[name=email]').focus();
- },motion.matches?0:1250);
+ },motion.matches?0:asGuest?1250:500);
 }
 enter.addEventListener('click',()=>leaveEntry(false));
 guestEnter.addEventListener('click',()=>leaveEntry(true));
@@ -337,7 +340,7 @@ function restoreEntry(){
  intro.hidden=false;
  guestView.hidden=true;
  guestEnter.disabled=false;
- intro.classList.remove('falling');
+ intro.classList.remove('falling','fast-entry');
  enter.disabled=false;
  enter.textContent='Enter';
  document.querySelector('#login-form').reset();
@@ -1424,7 +1427,7 @@ function scheduleLogin(event){
   const current=loginValues();
   if(current[0]!==values[0]||current[1]!==values[1]){scheduleLogin();return}
   if(login.open&&!loginForm.hidden&&!loginForm.querySelector('button').disabled&&loginForm.checkValidity())loginForm.requestSubmit();
- },1500);
+ },event?1500:250);
 }
 loginForm.addEventListener('input',scheduleLogin);
 loginForm.addEventListener('change',scheduleLogin);
@@ -1432,7 +1435,7 @@ loginPassword.addEventListener('compositionend',scheduleLogin);
 new MutationObserver(()=>{
  if(login.open&&!autofillWatcher){
   scheduleLogin();
-  autofillWatcher=setInterval(scheduleLogin,250);
+  autofillWatcher=setInterval(scheduleLogin,100);
  }
 }).observe(login,{attributes:true,attributeFilter:['open']});
 login.addEventListener('close',()=>{
