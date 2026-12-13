@@ -56,6 +56,10 @@ h2{margin:12px 0 15px;font-size:29px;letter-spacing:-.035em}
 #save-password-help{margin:0}
 input{min-width:0;border:1px solid #d7c8e9;border-radius:12px;padding:11px;background:white;color:var(--ink)}
 .dialog-actions{display:flex;justify-content:flex-end}
+.login-footer{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-block-start:12px}
+.login-footer .dialog-actions{justify-content:flex-start}
+.login-footer button{min-height:44px}
+
 .status{color:#5b4b70;font-size:14px;margin:12px 0 0}
 @media(max-width:530px){main{min-height:calc(100svh - 40px)}.intro{padding-top:3px}.scene{width:100%;margin-top:15px}}
 @media(prefers-reduced-motion:reduce){.falling .block,dialog[open]{animation:none}.falling .block{opacity:0}}
@@ -250,22 +254,24 @@ form#shopping{overflow-anchor:none}
  <dialog id="family-profiles-dialog" aria-labelledby="family-profiles-title"><form method="dialog" class="dialog-actions"><button class="secondary" autofocus>Schließen</button></form><h2 id="family-profiles-title">Familienprofile</h2><ul id="family-list"></ul><template id="push-controls"><button class="secondary" id="push-toggle" type="button" aria-pressed="false" disabled>Push auf diesem Gerät einschalten</button><p class="status" id="push-status" role="status"></p></template><button class="secondary" id="logout" type="button">Abmelden</button></dialog>
 </section>
 <dialog id="login" aria-labelledby="login-title">
- <form method="dialog" class="dialog-actions"><button class="secondary">Zurück</button></form>
  <h2 id="login-title">Bei Wilkzeit anmelden</h2>
  <form class="login" id="login-form" method="post">
   <label>E-Mail<input type="email" name="email" required autocomplete="username"></label>
   <label>Passwort<input type="password" name="password" required autocomplete="current-password"></label>
   <p class="status" id="save-password-help">Zum Speichern kannst du den Passwortmanager deines Browsers nutzen.</p>
-  <label class="save-password-option"><input type="checkbox" name="keepSession"> Auf diesem Gerät angemeldet bleiben</label>
   <button class="primary" type="submit">Anmelden</button>
+  <label class="save-password-option"><input type="checkbox" name="keepSession"> Auf diesem Gerät angemeldet bleiben</label>
   <label class="save-password-option" hidden><input type="checkbox" name="savePassword"> Passwort auf diesem Gerät speichern</label>
  </form>
- <button class="secondary" id="forgot-password" type="button">Passwort vergessen?</button>
  <form class="login" id="recovery-form" hidden>
   <label>E-Mail<input type="email" name="email" required autocomplete="email"></label>
   <button class="primary">Link anfordern</button>
   <button class="secondary" id="back-to-login" type="button">Zur Anmeldung</button>
  </form>
+ <div class="login-footer">
+  <form method="dialog" class="dialog-actions"><button class="secondary">Zurück</button></form>
+ <button class="secondary" id="forgot-password" type="button">Passwort vergessen?</button>
+ </div>
  <p class="status" id="login-status" role="status"></p>
 </dialog>
 <dialog id="set-password" aria-labelledby="set-password-title">
