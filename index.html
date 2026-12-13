@@ -125,6 +125,15 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 input,textarea,[contenteditable]:not([contenteditable="false"]){-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 </style>
 <style id="wilkzeit-family-theme" media="not all">
+[data-gallery-shortcut]{display:inline-grid;place-items:center;position:relative}
+[data-gallery-shortcut] span:not([hidden]){position:absolute;inset:5px 5px auto auto;width:9px;height:9px;border-radius:50%;background:#c64f82;box-shadow:0 0 0 2px var(--bg)}
+[data-gallery-feedback]{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-block:8px}
+[data-gallery-feedback] small{flex-basis:100%}
+[data-profile-gallery]{margin:12px 0}
+[data-profile-gallery] summary{cursor:pointer;font-weight:700}
+[data-profile-gallery] figure{margin:12px 0}
+[data-profile-gallery] img{display:block;width:100%;max-height:180px;object-fit:contain}
+
 form#shopping{overflow-anchor:none}
 [data-shopping-category-picker]{position:relative;flex:0 0 100%;min-width:0;max-width:100%}
 [data-shopping-category-picker] summary{cursor:pointer;padding:9px 12px;border:1px solid var(--control-border);border-radius:12px;background:var(--control);color:var(--control-ink)}
@@ -1100,6 +1109,170 @@ function restoreFamilyTab(frame){
 window.addEventListener('pagehide',()=>{
  if(accessToken)rememberFamilyTab(familyApp.contentDocument);
 });
+let galleryPreferences={photos:{},unread:false};
+let galleryStatusPending;
+async function galleryAction(action,args={}){
+ if(!checkIdle(false))throw new Error('Zugriff nicht verfügbar');
+ const token=accessToken;
+ const response=await request('/rest/v1/rpc/wilkzeit_gallery_preferences',{p_action:action,...args},token);
+ if(!response.ok||token!==accessToken)throw new Error('Galerie nicht verfügbar');
+ return response.json();
+}
+function updateGalleryBadge(){
+ const button=familyApp.contentDocument?.querySelector('[data-gallery-shortcut]');
+ if(!button)return;
+ button.querySelector('span').hidden=!galleryPreferences.unread;
+ const label=galleryPreferences.unread?'Galerie – neue Bilder':'Galerie';
+ if(button.title!==label){
+  button.title=label;
+  button.setAttribute('aria-label',label);
+ }
+}
+function refreshGalleryPreferences(){
+ if(galleryStatusPending)return galleryStatusPending;
+ const token=accessToken;
+ const pending=galleryAction('status').then(data=>{
+  if(token!==accessToken)return;
+  galleryPreferences=data;
+  const frame=familyApp.contentDocument;
+  if(frame){updateGalleryBadge();decorateGallery(frame)}
+ }).catch(()=>{}).finally(()=>{
+  if(galleryStatusPending===pending)galleryStatusPending=null;
+ });
+ galleryStatusPending=pending;
+ return pending;
+}
+function installGalleryShortcut(frame){
+ const finance=frame.querySelector('nav [data-page="Finanzen"]');
+ if(!finance||finance.parentElement.querySelector('[data-gallery-shortcut]'))return;
+ const button=frame.createElement('button');
+ button.type='button';
+ button.dataset.galleryShortcut='';
+ button.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="9" r="1.5"/><path d="m4 17 5-5 3 3 4-5 5 6"/></svg><span hidden aria-hidden="true"></span>';
+ finance.after(button);
+ updateGalleryBadge();
+ button.addEventListener('click',async()=>{
+  if(!frame.querySelector('main .gallery'))frame.querySelector('nav [data-page="Startseite"]')?.click();
+  const gallery=frame.querySelector('main .gallery')??frame.querySelector('main form#upload');
+  gallery?.scrollIntoView({block:'start'});
+  const latest=Math.ceil(Math.max(0,...galleryEntries.map(entry=>Number(entry.until)||0)));
+  if(!latest)return;
+  try{
+   if(galleryStatusPending)await galleryStatusPending;
+   galleryPreferences=await galleryAction('seen',{p_seen:latest});
+   updateGalleryBadge();
+  }catch{}
+ });
+}
+function decorateGalleryFeedback(frame,caption,entry){
+ let panel=caption.querySelector('[data-gallery-feedback]');
+ if(!entry?.id){panel?.remove();return}
+ if(panel?.dataset.photoId!==entry.id){panel?.remove();panel=null}
+ if(!panel){
+  panel=frame.createElement('div');
+  panel.dataset.galleryFeedback='';
+  panel.dataset.photoId=entry.id;
+  const label=frame.createElement('label');
+  label.textContent='Bewertung ';
+  const rating=frame.createElement('select');
+  for(let n=0;n<=5;n++){
+   const option=frame.createElement('option');
+   option.value=String(n);
+   option.textContent=n?n+' ★':'Bewerten';
+   option.disabled=n===0;
+   rating.append(option);
+  }
+  label.append(rating);
+  const favorite=frame.createElement('button');
+  favorite.type='button';
+  favorite.dataset.galleryFavorite='';
+  const total=frame.createElement('small');
+  total.dataset.galleryRatingTotal='';
+  const status=frame.createElement('small');
+  status.setAttribute('role','status');
+  panel.append(label,favorite,total,status);
+  caption.append(panel);
+  const change=async(action,args)=>{
+   rating.disabled=favorite.disabled=true;
+   status.textContent='';
+   try{
+    if(galleryStatusPending)await galleryStatusPending;
+    galleryPreferences=await galleryAction(action,{p_id:entry.id,...args});
+    updateGalleryBadge();
+   }catch{status.textContent='Änderung konnte nicht gespeichert werden.'}
+   finally{rating.disabled=favorite.disabled=false;paintGalleryFeedback(panel,entry.id)}
+  };
+  rating.addEventListener('change',()=>change('rate',{p_stars:Number(rating.value)}));
+  favorite.addEventListener('click',()=>change(galleryPreferences.photos[entry.id]?.favorite?'remove':'save',{}));
+ }
+ paintGalleryFeedback(panel,entry.id);
+}
+function paintGalleryFeedback(panel,id){
+ const value=galleryPreferences.photos[id]??{};
+ const rating=panel.querySelector('select');
+ if(rating.disabled)return;
+ rating.value=String(value.mine??0);
+ const favorite=panel.querySelector('[data-gallery-favorite]');
+ const label=value.favorite?'♥ Favorit entfernen':'♡ Als Favorit speichern';
+ if(favorite.textContent!==label)favorite.textContent=label;
+ favorite.setAttribute('aria-pressed',String(Boolean(value.favorite)));
+ const total=panel.querySelector('[data-gallery-rating-total]');
+ const votes=value.count?Number(value.average).toLocaleString('de-DE')+' ★ ('+value.count+')':'Noch keine Bewertungen';
+ if(total.textContent!==votes)total.textContent=votes;
+}
+function installProfileGallery(frame){
+ const panel=frame.querySelector('#family-profile[open]');
+ if(panel?.querySelector('#family-profile-title')?.textContent.trim()!==activeProfileName||
+    !panel||panel.querySelector('[data-profile-gallery]'))return;
+ const details=frame.createElement('details');
+ details.dataset.profileGallery='';
+ const summary=frame.createElement('summary');
+ summary.textContent='Galerie · Favoriten';
+ const content=frame.createElement('div');
+ details.append(summary,content);
+ panel.append(details);
+ async function loadFavorites(){
+  content.textContent='Favoriten werden geladen …';
+  try{
+   const items=await galleryAction('favorites');
+   content.textContent=items.length?'':'Noch keine Favoriten gespeichert.';
+   for(const item of items){
+    const figure=frame.createElement('figure');
+    const zoom=frame.createElement('button');
+    zoom.type='button';
+    zoom.className='wilkzeit-gallery-zoom';
+    const image=frame.createElement('img');
+    image.src=item.src;
+    image.alt=item.title||'Favoritenbild';
+    image.loading='lazy';
+    zoom.append(image);
+    const caption=frame.createElement('figcaption');
+    const title=frame.createElement('strong');
+    title.className='wilkzeit-gallery-title';
+    title.textContent=item.title??'';
+    const note=frame.createElement('p');
+    note.className='wilkzeit-gallery-caption';
+    note.textContent=item.caption??'';
+    const remove=frame.createElement('button');
+    remove.type='button';
+    remove.textContent='Favorit entfernen';
+    remove.addEventListener('click',async()=>{
+     remove.disabled=true;
+     try{
+      galleryPreferences=await galleryAction('remove',{p_id:item.id});
+      await loadFavorites();
+     }catch{remove.disabled=false;remove.textContent='Erneut versuchen'}
+    });
+    zoom.addEventListener('click',()=>openGalleryPhoto(zoom));
+    caption.append(title,note,remove);
+    figure.append(zoom,caption);
+    content.append(figure);
+   }
+  }catch{content.textContent='Favoriten konnten nicht geladen werden.'}
+ }
+ details.addEventListener('toggle',()=>{if(details.open)loadFavorites()});
+}
+
 let galleryEntries=[],galleryDraft=null;
 const galleryPhotoDialog=document.querySelector('#gallery-photo-dialog');
 let galleryPhotoTrigger;
@@ -1161,6 +1334,8 @@ function updateGalleryLimit(frame){
   toggle.addEventListener('click',()=>{
    galleryExpanded=!galleryExpanded;
    updateGalleryLimit(frame);
+ installGalleryShortcut(frame);
+ installProfileGallery(frame);
   });
   gallery.after(toggle);
  }
@@ -1248,6 +1423,7 @@ function decorateGallery(frame){
    const deleteStatus=remove.querySelector('[role="status"]');
    deleteButton.onclick=()=>deleteGalleryPhoto(entry,deleteButton,deleteStatus);
   }else remove?.remove();
+  decorateGalleryFeedback(frame,caption,entry);
   for(const [kind,value,tag] of [['title',title,'h3'],['caption',entry?.caption??'','p']]){
    const className='wilkzeit-gallery-'+kind;
    let field=figure.querySelector('.'+className);
@@ -1534,6 +1710,7 @@ window.wilkzeitData=async function(area,payload){
  }
  if(token===accessToken&&area==='gallery'&&Array.isArray(result)){
   galleryEntries=result;
+  refreshGalleryPreferences();
   if(upload&&galleryDraft===draft)galleryDraft=null;
   const frame=familyApp.contentDocument;
   if(frame)decorateGallery(frame);
@@ -1653,6 +1830,7 @@ async function openFamilySession(token,deadline,expiresAt){
    .replace('<select name="unit"><option>Stück</option><option>g</option>', '<select name="unit"><option>Stück</option><option>6er</option><option>g</option>')
    .replace("!['Stück','g','kg','ml','l'].includes(unit)", "!['Stück','6er','g','kg','ml','l'].includes(unit)")
    .replace('field.form.elements.newCategory.focus()', 'field.form.elements.newCategory.focus({preventScroll:true})')
+   .replace('if(nav.innerHTML!==html)nav.innerHTML=html;', 'const copy=nav.cloneNode(true); copy.querySelector("[data-gallery-shortcut]")?.remove(); if(copy.innerHTML!==html)nav.innerHTML=html;')
    .replaceAll(shoppingFocusGuard,shoppingFocusGuard+'&&'+shoppingDraftGuard).replace(/\bconst(\s+mealAnchor\s*=)/,'let$1')
    .replace(/function mealPlan\(\)\s*\{[\s\S]*?(?=const recipeDialog)/,part=>part.replaceAll('weekdays[day]','wilkzeitMealWeekday(day)'))
    .replace(/<\/body>/i,()=>'<script>'+upcomingScript+mealStartScript+'</scr'+'ipt></body>');
@@ -1757,6 +1935,8 @@ function signOut(message=''){
  chatScrollTop=0;
  chatFollowsLatest=true;
  galleryEntries=[];
+ galleryPreferences={photos:{},unread:false};
+ galleryStatusPending=null;
  galleryDraft=null;
  galleryExpanded=false;
  activeProfileName='';
