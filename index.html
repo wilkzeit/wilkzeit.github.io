@@ -125,6 +125,10 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 input,textarea,[contenteditable]:not([contenteditable="false"]){-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 </style>
 <style id="wilkzeit-family-theme" media="not all">
+[data-shopping-category-picker]{min-width:0;max-width:100%;overflow-anchor:none}
+[data-shopping-category-picker] summary{cursor:pointer;padding:9px 12px;border:1px solid var(--control-border);border-radius:12px;background:var(--control);color:var(--control-ink)}
+[data-shopping-category-picker] div{display:flex;flex-wrap:wrap;gap:6px;padding-block:8px}
+[data-shopping-category-picker] button[aria-pressed=true]{background:var(--accent);color:white}
 [data-profile-theme]{display:flex;align-items:center;gap:10px;margin-bottom:10px}
 [data-photo-crop]{min-width:0;margin:0;padding:12px;border:1px solid var(--control-border);border-radius:12px}
 [data-photo-crop] canvas{display:block;width:min(100%,240px);height:auto;margin:auto;border-radius:50%;touch-action:none;cursor:grab}
@@ -1293,6 +1297,34 @@ function showMealStart(frame){
  panel.append(label,button,notice);
  heading.after(panel);
 }
+function installShoppingCategoryPicker(frame){
+ const select=frame.querySelector('form#shopping select[name="category"]');
+ if(!select||select.hidden)return;
+ const picker=frame.createElement('details');
+ picker.dataset.shoppingCategoryPicker='';
+ const summary=frame.createElement('summary');
+ const choices=frame.createElement('div');
+ summary.textContent='Kategorie: '+select.selectedOptions[0].textContent;
+ for(const option of select.options){
+  const button=frame.createElement('button');
+  button.type='button';
+  button.textContent=option.textContent;
+  button.setAttribute('aria-pressed',String(option.selected));
+  button.addEventListener('click',()=>{
+   select.value=option.value;
+   summary.textContent='Kategorie: '+option.textContent;
+   for(const choice of choices.children)choice.setAttribute('aria-pressed',String(choice===button));
+   picker.open=false;
+   summary.focus({preventScroll:true});
+   select.dispatchEvent(new frame.defaultView.Event('change',{bubbles:true}));
+  });
+  choices.append(button);
+ }
+ picker.append(summary,choices);
+ select.hidden=true;
+ select.closest('label').hidden=true;
+ select.closest('label').after(picker);
+}
 function drawOnlineRings(){
  syncProfilePush();
  for(const row of document.querySelectorAll('#family-list [data-member-name]')){
@@ -1304,6 +1336,7 @@ function drawOnlineRings(){
  installFamilyProfilesShortcut(frame);
  drawHomeProfilePhotos(frame);
  applyProfileEditAccess(frame);
+ installShoppingCategoryPicker(frame);
  installPrintButtons(frame);
  showCalendarDelete(frame);
  decorateGallery(frame);
@@ -1605,7 +1638,9 @@ async function openFamilySession(token,deadline,expiresAt){
    .replace(dessertFact,dessertFact+"['Nachtisch',name==='Foxy'?'':details.dessert],")
    .replace(dessertField,dessertField+"['dessert','Nachtisch','text'],")
    .replace(profileKeys,"['birthday','favorite','hobbies',...(values.has('dessert')?['dessert']:[])]") : app;
-  const familyHtml=familySource.replace(/\bconst(\s+mealAnchor\s*=)/,'let$1')
+  const shoppingFocusGuard="!['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName)";
+  const shoppingDraftGuard="!document.activeElement?.closest('form#shopping')&&!document.querySelector('form#shopping [data-shopping-category-picker][open]')&&!document.querySelector('form#shopping input[name=title]')?.value&&!document.querySelector('form#shopping input[name=amount]')?.value";
+  const familyHtml=familySource.replaceAll(shoppingFocusGuard,shoppingFocusGuard+'&&'+shoppingDraftGuard).replace(/\bconst(\s+mealAnchor\s*=)/,'let$1')
    .replace(/function mealPlan\(\)\s*\{[\s\S]*?(?=const recipeDialog)/,part=>part.replaceAll('weekdays[day]','wilkzeitMealWeekday(day)'))
    .replace(/<\/body>/i,()=>'<script>'+upcomingScript+mealStartScript+'</scr'+'ipt></body>');
   const familyTheme=document.querySelector('#wilkzeit-family-theme').textContent;
