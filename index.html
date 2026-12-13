@@ -1640,7 +1640,10 @@ async function openFamilySession(token,deadline,expiresAt){
    .replace(profileKeys,"['birthday','favorite','hobbies',...(values.has('dessert')?['dessert']:[])]") : app;
   const shoppingFocusGuard="!['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName)";
   const shoppingDraftGuard="!document.activeElement?.closest('form#shopping')&&!document.querySelector('form#shopping [data-shopping-category-picker][open]')&&!document.querySelector('form#shopping input[name=title]')?.value&&!document.querySelector('form#shopping input[name=amount]')?.value";
-  const familyHtml=familySource.replaceAll(shoppingFocusGuard,shoppingFocusGuard+'&&'+shoppingDraftGuard).replace(/\bconst(\s+mealAnchor\s*=)/,'let$1')
+  const familyHtml=familySource
+   .replace('<select name="unit"><option>Stück</option><option>g</option>', '<select name="unit"><option>Stück</option><option>6er</option><option>g</option>')
+   .replace("!['Stück','g','kg','ml','l'].includes(unit)", "!['Stück','6er','g','kg','ml','l'].includes(unit)")
+   .replaceAll(shoppingFocusGuard,shoppingFocusGuard+'&&'+shoppingDraftGuard).replace(/\bconst(\s+mealAnchor\s*=)/,'let$1')
    .replace(/function mealPlan\(\)\s*\{[\s\S]*?(?=const recipeDialog)/,part=>part.replaceAll('weekdays[day]','wilkzeitMealWeekday(day)'))
    .replace(/<\/body>/i,()=>'<script>'+upcomingScript+mealStartScript+'</scr'+'ipt></body>');
   const familyTheme=document.querySelector('#wilkzeit-family-theme').textContent;
