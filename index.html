@@ -10,8 +10,8 @@ try{
  const fragment=new URLSearchParams(location.hash.slice(1));
  const saved=JSON.parse(localStorage.getItem('wilkzeit.familySession'));
  if(!fragment.has('access_token')&&!fragment.has('error')&&!fragment.has('error_code')&&
-    typeof saved?.token==='string'&&Number.isFinite(saved.deadline)&&Number.isFinite(saved.expiresAt)&&
-    Date.now()<Math.min(saved.deadline,saved.expiresAt)){
+    typeof saved?.token==='string'&&(typeof saved.refreshToken==='string'||
+    (Number.isFinite(saved.deadline)&&Number.isFinite(saved.expiresAt)&&Date.now()<Math.min(saved.deadline,saved.expiresAt)))){
   document.documentElement.classList.add('restoring-family');
  }
 }catch{}
@@ -102,6 +102,7 @@ body:has(#family-app[data-chat-fullscreen]){overflow:hidden}
  #wilkzeit-print-page .print-checklist{list-style:none;padding-inline-start:0}
 }
 #family-loading{display:none}
+#family-loading strong{font-size:clamp(36px,12vw,70px);letter-spacing:-.06em}
 .restoring-family :is(#intro,#family-view){display:none!important}
 .restoring-family #family-loading{display:block;color:var(--ink);font-weight:700;text-align:center}
 #gallery-photo-dialog{width:min(920px,calc(100% - 24px));padding:clamp(12px,3vw,24px)}
@@ -216,7 +217,7 @@ form#shopping{overflow-anchor:none}
 <meta name="theme-color" content="#f1eafa">
 </head>
 <body>
-<p id="family-loading" role="status">Wilkzeit wird geladen …</p>
+<div id="family-loading" role="status"><strong>Wilkzeit</strong><p>Wird geladen …</p></div>
 <main id="intro">
  <div class="intro">
   <h1 aria-label="Wilkzeit"><span style="--letter:#6940a4">W</span><span style="--letter:#2451a5">i</span><span style="--letter:#247653">l</span><span style="--letter:#59606a">k</span><span style="--letter:#946004">z</span><span style="--letter:#a83b67">e</span><span style="--letter:#ac4f1f">i</span><span style="--letter:#6940a4">t</span></h1>
@@ -255,6 +256,7 @@ form#shopping{overflow-anchor:none}
   <label>E-Mail<input type="email" name="email" required autocomplete="username"></label>
   <label>Passwort<input type="password" name="password" required autocomplete="current-password"></label>
   <p class="status" id="save-password-help">Zum Speichern kannst du den Passwortmanager deines Browsers nutzen.</p>
+  <label class="save-password-option"><input type="checkbox" name="keepSession"> Auf diesem Gerät angemeldet bleiben</label>
   <button class="primary" type="submit">Anmelden</button>
   <label class="save-password-option" hidden><input type="checkbox" name="savePassword"> Passwort auf diesem Gerät speichern</label>
  </form>
@@ -479,6 +481,7 @@ const inactivityLimit=10*60*1000;
 let idleDeadline=0,idleTimer;
 function checkIdle(reschedule=true){
  if(!accessToken)return false;
+ if(persistentSession)return true;
  const remaining=idleDeadline-Date.now();
  if(remaining<=0){
   signOut('Du wurdest nach 10 Minuten Inaktivität abgemeldet.');
@@ -491,7 +494,7 @@ function checkIdle(reschedule=true){
  return true;
 }
 function recordInput(event){
- if(!event.isTrusted||!accessToken)return;
+ if(!event.isTrusted||!accessToken||persistentSession)return;
  if(Date.now()>=idleDeadline){
   checkIdle();
   if(event.cancelable)event.preventDefault();
@@ -1738,10 +1741,62 @@ login.addEventListener('cancel',event=>{
  if(loginSubmit.disabled||recoveryForm.querySelector('button').disabled)event.preventDefault();
 });
 const familySessionKey='wilkzeit.familySession';
-let sessionExpiresAt=0;
+let sessionExpiresAt=0,persistentSession=null,refreshPending;
+function readFamilySession(){
+ try{return JSON.parse(localStorage.getItem(familySessionKey))}catch{return null}
+}
+function scheduleSessionExpiry(){
+ clearTimeout(expiryTimer);
+ const delay=persistentSession?sessionExpiresAt-Date.now()-60000:sessionExpiresAt-Date.now();
+ expiryTimer=setTimeout(persistentSession?renewFamilySession:signOut,Math.max(0,delay));
+}
+async function refreshStoredSession(id){
+ async function refresh(){
+  const saved=readFamilySession();
+  if(saved?.id!==id||typeof saved.refreshToken!=='string')return null;
+  if(Date.now()<saved.expiresAt-60000)return saved;
+  const response=await request('/auth/v1/token?grant_type=refresh_token',{refresh_token:saved.refreshToken});
+  if(response.status===400||response.status===401||response.status===403)return null;
+  if(!response.ok)throw new Error('Session renewal unavailable');
+  const data=await response.json();
+  if(typeof data.access_token!=='string'||typeof data.refresh_token!=='string')throw new Error('Invalid renewal response');
+  const current=readFamilySession();
+  if(current?.id!==id)return null;
+  if(current.refreshToken!==saved.refreshToken)return current;
+  const updated={id,token:data.access_token,refreshToken:data.refresh_token,expiresAt:Date.now()+Number(data.expires_in??3600)*1000};
+  localStorage.setItem(familySessionKey,JSON.stringify(updated));
+  return updated;
+ }
+ return navigator.locks?.request?navigator.locks.request(familySessionKey,refresh):refresh();
+}
+function renewFamilySession(){
+ const id=persistentSession?.id;
+ if(!id||refreshPending)return;
+ const pending=refreshStoredSession(id).then(saved=>{
+  if(persistentSession?.id!==id)return;
+  if(!saved){signOut('Bitte melde dich erneut an.');return}
+  accessToken=saved.token;
+  if(familyTyping){
+   familyTyping.token=saved.token;
+   if(familyTyping.client)void familyTyping.client.realtime.setAuth(saved.token).catch(()=>{});
+  }
+  persistentSession={id,refreshToken:saved.refreshToken};
+  sessionExpiresAt=saved.expiresAt;
+  scheduleSessionExpiry();
+ }).catch(()=>{
+  if(persistentSession?.id===id)expiryTimer=setTimeout(renewFamilySession,15000);
+ }).finally(()=>{if(refreshPending===pending)refreshPending=null});
+ refreshPending=pending;
+}
+document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden&&persistentSession&&Date.now()>=sessionExpiresAt-60000)renewFamilySession();
+});
+window.addEventListener('online',()=>{
+ if(persistentSession&&Date.now()>=sessionExpiresAt-60000)renewFamilySession();
+});
 function saveFamilySession(){
  try{
-  localStorage.setItem(familySessionKey,JSON.stringify({token:accessToken,deadline:idleDeadline,expiresAt:sessionExpiresAt}));
+  localStorage.setItem(familySessionKey,JSON.stringify({token:accessToken,deadline:idleDeadline,expiresAt:sessionExpiresAt,...persistentSession}));
  }catch{
   // The current page still works when browser storage is unavailable.
  }
@@ -1760,11 +1815,11 @@ familyApp.addEventListener('load',()=>{
  if(accessToken&&familyApp.contentDocument?.querySelector('main'))finishFamilyLoading();
 });
 async function restoreFamilySession(){
- let saved;
- try{saved=JSON.parse(localStorage.getItem(familySessionKey))}catch{}
+ const saved=readFamilySession();
  if(!saved){finishFamilyLoading();return;}
- const {token,deadline,expiresAt}=saved;
- if(typeof token!=='string'||!Number.isFinite(deadline)||!Number.isFinite(expiresAt)||Date.now()>=Math.min(deadline,expiresAt)){
+ const keep=typeof saved.id==='string'&&typeof saved.refreshToken==='string';
+ const valid=typeof saved.token==='string'&&Number.isFinite(saved.expiresAt)&&(keep||(Number.isFinite(saved.deadline)&&Date.now()<Math.min(saved.deadline,saved.expiresAt)));
+ if(!valid){
   forgetFamilySession();
   finishFamilyLoading();
   return;
@@ -1773,8 +1828,10 @@ async function restoreFamilySession(){
  enter.disabled=guestEnter.disabled=true;
  notice.textContent='Wilkzeit wird geladen …';
  try{
-  if(!await openFamilySession(token,deadline,expiresAt)){
-   forgetFamilySession();
+  const current=keep?await refreshStoredSession(saved.id):saved;
+  if(!current||!await openFamilySession(current.token,current.deadline,current.expiresAt,
+    keep?{id:current.id,refreshToken:current.refreshToken}:null)){
+   if(!keep||readFamilySession()?.id===saved.id)forgetFamilySession();
    finishFamilyLoading();
   }
   notice.textContent='';
@@ -1785,7 +1842,7 @@ async function restoreFamilySession(){
   enter.disabled=guestEnter.disabled=false;
  }
 }
-async function openFamilySession(token,deadline,expiresAt){
+async function openFamilySession(token,deadline,expiresAt,keep=null){
   const result=await request('/rest/v1/rpc/wilkzeit_my_profiles',{},token);
   if(result.status===401||result.status===403)return false;
   if(!result.ok)throw new Error('Profile lookup failed');
@@ -1802,8 +1859,9 @@ async function openFamilySession(token,deadline,expiresAt){
   if(!editResponse.ok)throw new Error('Profile permissions unavailable');
   const [app,allowedProfiles]=await Promise.all([appResponse.text(),editResponse.json()]);
   if(!app.startsWith('<!doctype html>')&&!app.startsWith('<!DOCTYPE html>'))throw new Error('Unexpected family app');
-  if(Date.now()>=Math.min(deadline,expiresAt))return false;
+  if(Date.now()>=(keep?expiresAt:Math.min(deadline,expiresAt)))return false;
   accessToken=token;
+  persistentSession=keep;
   idleDeadline=deadline;
   sessionExpiresAt=expiresAt;
   saveFamilySession();
@@ -1839,7 +1897,7 @@ async function openFamilySession(token,deadline,expiresAt){
   syncPresence();
   upcomingTimer=setInterval(()=>familyApp.contentWindow?.wilkzeitUpdateUpcoming?.(),15000);
   presenceTimer=setInterval(syncPresence,25000);
-  expiryTimer=setTimeout(()=>document.querySelector('#logout').click(),Math.max(0,expiresAt-Date.now()));
+  scheduleSessionExpiry();
   document.querySelector('#family-title').textContent='Hallo, '+own.display_name+'!';
   const list=document.querySelector('#family-list');
   list.replaceChildren(...profiles.map(item=>{
@@ -1904,6 +1962,7 @@ loginForm.addEventListener('submit',async event=>{
   const {email,password}=loginForm.elements;
   const credentials={id:email.value.trim(),password:password.value};
   const offerPasswordSave=canSavePassword&&savePassword.checked;
+  const keep=loginForm.elements.keepSession.checked;
   const pending=request('/auth/v1/token?grant_type=password',{email:credentials.id,password:credentials.password});
   const response=await pending;
   if(!response.ok){
@@ -1913,7 +1972,9 @@ loginForm.addEventListener('submit',async event=>{
   const session=await response.json();
   if(!session.access_token)throw new Error('Missing access token');
   const expiresAt=Date.now()+Number(session.expires_in??3600)*1000;
-  if(!await openFamilySession(session.access_token,Date.now()+inactivityLimit,expiresAt)){
+  if(keep&&typeof session.refresh_token!=='string')throw new Error('Missing refresh token');
+  const remembered=keep?{id:crypto.randomUUID(),refreshToken:session.refresh_token}:null;
+  if(!await openFamilySession(session.access_token,Date.now()+inactivityLimit,expiresAt,remembered)){
    status.textContent='Für dieses Konto ist kein Familienzugang freigeschaltet.';
    return;
   }
@@ -1964,6 +2025,9 @@ function signOut(message=''){
  onlineNames.clear();
  lastSeenByName.clear();
  accessToken=undefined;
+ persistentSession=null;
+ refreshPending=null;
+ loginForm.elements.keepSession.checked=false;
  clearTimeout(expiryTimer);
  clearTimeout(idleTimer);
  idleDeadline=0;
@@ -2394,7 +2458,7 @@ html[data-theme=dark] [data-wilkzeit-top]{background:#302343;color:#f0dbff}
  new MutationObserver(addPatchnotes).observe(document.body,{childList:true,subtree:true});
  addPatchnotes();
  window.addEventListener('storage',event=>{
-  if(event.key==='wilkzeit.familySession'&&event.newValue===null&&typeof accessToken==='string'&&accessToken)signOut('Du wurdest abgemeldet.');
+  if(event.key==='wilkzeit.familySession'&&event.newValue===null&&!readFamilySession()&&typeof accessToken==='string'&&accessToken)signOut('Du wurdest abgemeldet.');
  });
 })();
 </script>
