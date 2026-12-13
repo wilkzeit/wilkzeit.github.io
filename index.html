@@ -1233,7 +1233,9 @@ function installProfileGallery(frame){
  summary.textContent='Galerie · Favoriten';
  const content=frame.createElement('div');
  details.append(summary,content);
- panel.append(details);
+ const facts=panel.querySelector("[data-profile-facts]");
+ if(facts)facts.after(details);
+ else panel.append(details);
  async function loadFavorites(){
   content.textContent='Favoriten werden geladen …';
   try{
@@ -1337,8 +1339,6 @@ function updateGalleryLimit(frame){
   toggle.addEventListener('click',()=>{
    galleryExpanded=!galleryExpanded;
    updateGalleryLimit(frame);
- installGalleryShortcut(frame);
- installProfileGallery(frame);
   });
   gallery.after(toggle);
  }
@@ -1347,6 +1347,8 @@ function updateGalleryLimit(frame){
  toggle.setAttribute('aria-expanded',String(galleryExpanded));
 }
 function decorateGallery(frame){
+ installGalleryShortcut(frame);
+ installProfileGallery(frame);
  updateGalleryLimit(frame);
  const form=frame.querySelector('main form#upload');
  if(form&&!form.querySelector('[data-gallery-fields]')){
