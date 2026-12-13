@@ -1641,6 +1641,8 @@ async function openFamilySession(token,deadline,expiresAt){
   const shoppingFocusGuard="!['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName)";
   const shoppingDraftGuard="!document.activeElement?.closest('form#shopping')&&!document.querySelector('form#shopping [data-shopping-category-picker][open]')&&!document.querySelector('form#shopping input[name=title]')?.value&&!document.querySelector('form#shopping input[name=amount]')?.value";
   const familyHtml=familySource
+   .replace(/(const shoppingCategories\s*=\s*\[[^\]\n]*)(\])/, "$1,'Weihnachten & Silvester'$2")
+   .replace("const categories=[...shoppingCategories,...customShoppingCategories(),'Sonstiges'];", "const categories=[...new Set([...shoppingCategories,...customShoppingCategories(),'Sonstiges'])];")
    .replace('<select name="unit"><option>Stück</option><option>g</option>', '<select name="unit"><option>Stück</option><option>6er</option><option>g</option>')
    .replace("!['Stück','g','kg','ml','l'].includes(unit)", "!['Stück','6er','g','kg','ml','l'].includes(unit)")
    .replaceAll(shoppingFocusGuard,shoppingFocusGuard+'&&'+shoppingDraftGuard).replace(/\bconst(\s+mealAnchor\s*=)/,'let$1')
