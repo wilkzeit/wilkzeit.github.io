@@ -125,9 +125,16 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 input,textarea,[contenteditable]:not([contenteditable="false"]){-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 </style>
 <style id="wilkzeit-family-theme" media="not all">
-[data-shopping-category-picker]{min-width:0;max-width:100%;overflow-anchor:none}
+form#shopping{overflow-anchor:none}
+[data-shopping-category-picker]{position:relative;flex:0 0 100%;min-width:0;max-width:100%}
 [data-shopping-category-picker] summary{cursor:pointer;padding:9px 12px;border:1px solid var(--control-border);border-radius:12px;background:var(--control);color:var(--control-ink)}
-[data-shopping-category-picker] div{display:flex;flex-wrap:wrap;gap:6px;padding-block:8px}
+[data-shopping-category-picker] summary{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+[data-shopping-category-picker] div{
+ position:absolute;z-index:5;inset:calc(100% + 4px) 0 auto;
+ display:flex;flex-wrap:wrap;gap:6px;padding:8px;max-height:min(28dvh,210px);overflow:auto;
+ overscroll-behavior:contain;border:1px solid var(--control-border);border-radius:12px;
+ background:var(--surface,#fbf7ff);box-shadow:0 8px 20px #21142c40;
+}
 [data-shopping-category-picker] button[aria-pressed=true]{background:var(--accent);color:white}
 [data-profile-theme]{display:flex;align-items:center;gap:10px;margin-bottom:10px}
 [data-photo-crop]{min-width:0;margin:0;padding:12px;border:1px solid var(--control-border);border-radius:12px}
@@ -1314,8 +1321,8 @@ function installShoppingCategoryPicker(frame){
    select.value=option.value;
    summary.textContent='Kategorie: '+option.textContent;
    for(const choice of choices.children)choice.setAttribute('aria-pressed',String(choice===button));
-   picker.open=false;
    summary.focus({preventScroll:true});
+   picker.open=false;
    select.dispatchEvent(new frame.defaultView.Event('change',{bubbles:true}));
   });
   choices.append(button);
@@ -1645,6 +1652,7 @@ async function openFamilySession(token,deadline,expiresAt){
    .replace("const categories=[...shoppingCategories,...customShoppingCategories(),'Sonstiges'];", "const categories=[...new Set([...shoppingCategories,...customShoppingCategories(),'Sonstiges'])];")
    .replace('<select name="unit"><option>Stück</option><option>g</option>', '<select name="unit"><option>Stück</option><option>6er</option><option>g</option>')
    .replace("!['Stück','g','kg','ml','l'].includes(unit)", "!['Stück','6er','g','kg','ml','l'].includes(unit)")
+   .replace('field.form.elements.newCategory.focus()', 'field.form.elements.newCategory.focus({preventScroll:true})')
    .replaceAll(shoppingFocusGuard,shoppingFocusGuard+'&&'+shoppingDraftGuard).replace(/\bconst(\s+mealAnchor\s*=)/,'let$1')
    .replace(/function mealPlan\(\)\s*\{[\s\S]*?(?=const recipeDialog)/,part=>part.replaceAll('weekdays[day]','wilkzeitMealWeekday(day)'))
    .replace(/<\/body>/i,()=>'<script>'+upcomingScript+mealStartScript+'</scr'+'ipt></body>');
