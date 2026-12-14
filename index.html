@@ -171,6 +171,21 @@ html[data-theme=dark] .item[data-meal-skipped]{border-inline-start:4px dashed #c
 [data-profile-gallery] figure{margin:12px 0}
 [data-profile-gallery] img{display:block;width:100%;max-height:180px;object-fit:contain}
 
+
+[data-open-in-store]{display:block;margin-block:0 10px}
+dialog[data-in-store]{width:min(640px,calc(100% - 16px));max-height:calc(100dvh - 16px);overflow:auto;overscroll-behavior:contain}
+[data-in-store] header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+[data-in-store] header h2,[data-in-store] header form,[data-in-store] p{margin:0}
+[data-in-store] label{display:flex;align-items:center;gap:8px}
+[data-in-store] label select{flex:1;min-width:0}
+.in-store-feedback{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-block:8px}
+.in-store-feedback button{flex:none}
+[data-in-store] ul{list-style:none;padding:0;display:grid;gap:5px}
+[data-in-store-item]{display:flex;align-items:center;gap:10px;width:100%;text-align:left;min-height:44px;overflow-wrap:anywhere}
+[data-in-store-item]>span:first-child{flex:none}
+.in-store-done{margin-block-start:12px}
+.in-store-done summary{cursor:pointer;padding:7px 0}
+
 form#shopping{overflow-anchor:none}
 
 form#shopping[data-shopping-layout]{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:start}
@@ -677,6 +692,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ '„Im Laden“ zeigt die Einkaufsliste nach Geschäft und Kategorie. Ganze Zeilen sind antippbar, abgehakte Artikel stehen unter „Erledigt“ und der letzte Schritt lässt sich rückgängig machen.',
  'Das Handymenü bündelt Speiseplan, To-do, Galerie und Finanzen unter „Mehr“. Die Galerie liegt neben Finanzen. Ein Punkt weist auf neue Inhalte hin.',
  'Die Startseite zeigt laufende mehrtägige Termine und das für heute geplante Essen. Der Familienbereich nutzt die volle Displayhöhe und hat auf Handys schmalere Seitenränder.',
  'Beim Reiterwechsel startet die neue Ansicht oben.',
@@ -1653,6 +1669,153 @@ function installShoppingLayout(frame){
   menu.append(button);
  }
 }
+const inStoreViews=new WeakMap();
+function readInStoreItems(frame){
+ return [...frame.querySelectorAll('main .list-group')].flatMap(group=>{
+  const heading=group.querySelector('h3')?.textContent.trim()??'';
+  const [store,...categories]=heading.split(/\s*[·•]\s*/);
+  return [...group.querySelectorAll('input[data-list="shopping"]')].map((input,index)=>{
+   const label=input.closest('label');
+   const name=label?.textContent.trim()??'';
+   return {
+    key:JSON.stringify([heading,name,input.dataset.id??input.dataset.index??index]),
+    store:store||'Einkaufsliste',category:categories.join(' · ')||'Artikel',
+    input,label,name,checked:input.checked
+   };
+  }).filter(item=>item.name);
+ });
+}
+function refreshInStore(frame,state){
+ if(!state.dialog.open)return;
+ const items=readInStoreItems(frame);
+ const stores=[...new Set(items.map(item=>item.store))];
+ const storeKey=JSON.stringify(stores);
+ if(state.storeKey!==storeKey){
+  state.storeKey=storeKey;
+  state.store.replaceChildren(new frame.defaultView.Option('Alle Geschäfte',''),...stores.map(store=>new frame.defaultView.Option(store,store)));
+  if(!stores.includes(state.selected))state.selected='';
+  state.store.value=state.selected;
+ }
+ const shown=items.filter(item=>!state.selected||item.store===state.selected);
+ const signature=JSON.stringify(shown.map(({key,checked})=>[key,checked]));
+ if(state.signature!==signature){
+  state.signature=signature;
+  const lastFocused=frame.activeElement?.dataset.inStoreItem;
+  const renderGroups=checked=>{
+   const result=frame.createDocumentFragment();
+   const groups=new Map();
+   for(const item of shown.filter(item=>item.checked===checked)){
+    const title=state.selected?item.category:item.store+' · '+item.category;
+    if(!groups.has(title))groups.set(title,[]);
+    groups.get(title).push(item);
+   }
+   for(const [title,entries] of groups){
+    const heading=frame.createElement('h3');
+    heading.textContent=title;
+    const list=frame.createElement('ul');
+    for(const entry of entries){
+     const row=frame.createElement('li');
+     const button=frame.createElement('button');
+     button.type='button';
+     button.dataset.inStoreItem=entry.key;
+     button.setAttribute('aria-pressed',String(checked));
+     const mark=frame.createElement('span');
+     mark.textContent=checked?'☑':'☐';
+     mark.setAttribute('aria-hidden','true');
+     const detail=frame.createElement('span');
+     for(const node of entry.label.childNodes){
+      if(node.nodeType===3){detail.append(node.textContent);continue}
+      if(node.nodeType!==1||node.matches('input,button,select,textarea'))continue;
+      const copy=node.cloneNode(true);
+      for(const field of copy.querySelectorAll('input,button,select,textarea'))field.remove();
+      detail.append(copy);
+     }
+     button.append(mark,detail);
+     row.append(button);
+     list.append(row);
+    }
+    result.append(heading,list);
+   }
+   return result;
+  };
+  state.openItems.replaceChildren(renderGroups(false));
+  state.doneItems.replaceChildren(renderGroups(true));
+  state.empty.hidden=shown.some(item=>!item.checked);
+  state.done.hidden=!shown.some(item=>item.checked);
+  state.doneSummary.textContent='Erledigt ('+shown.filter(item=>item.checked).length+')';
+  if(lastFocused){
+   const buttons=[...state.dialog.querySelectorAll('[data-in-store-item]')];
+   const same=buttons.find(button=>button.dataset.inStoreItem===lastFocused&&(!button.closest('details')||state.done.open));
+   (same??state.openItems.querySelector('button')??state.store).focus({preventScroll:true});
+  }
+ }
+ state.undo.disabled=!state.last||!items.some(item=>item.key===state.last.key&&item.checked===state.last.after);
+}
+function installInStore(frame){
+ const form=frame.querySelector('main form#shopping');
+ let state=inStoreViews.get(frame);
+ if(!form){if(state?.dialog.open)state.dialog.close();return}
+ if(!state){
+  const dialog=frame.createElement('dialog');
+  dialog.dataset.inStore='';
+  dialog.setAttribute('aria-labelledby','in-store-title');
+  dialog.innerHTML='<header><h2 id="in-store-title">Im Laden</h2><form method="dialog"><button type="submit">Schließen</button></form></header><label>Geschäft <select data-in-store-filter></select></label><div class="in-store-feedback"><p role="status" aria-live="polite"></p><button type="button" disabled>Rückgängig</button></div><div class="in-store-open"></div><p class="in-store-empty">Keine offenen Artikel.</p><details class="in-store-done"><summary>Erledigt</summary><div></div></details>';
+  frame.body.append(dialog);
+  const done=dialog.querySelector('.in-store-done');
+  state={
+   dialog,done,doneItems:done.querySelector('div'),doneSummary:done.querySelector('summary'),
+   store:dialog.querySelector('select'),openItems:dialog.querySelector('.in-store-open'),
+   empty:dialog.querySelector('.in-store-empty'),undo:dialog.querySelector('.in-store-feedback button'),
+   status:dialog.querySelector('[role="status"]'),selected:''
+  };
+  inStoreViews.set(frame,state);
+  state.store.addEventListener('change',()=>{
+   state.selected=state.store.value;
+   state.signature=null;
+   refreshInStore(frame,state);
+  });
+  const toggle=(item,undo=false)=>{
+   const before=item.checked;
+   item.input.click();
+   const updated=readInStoreItems(frame).find(current=>current.key===item.key);
+   if(updated&&updated.checked!==before){
+    state.last=undo?null:{key:item.key,after:updated.checked};
+    state.status.textContent=undo?'Änderung rückgängig gemacht.':item.name+(updated.checked?' abgehakt.':' wieder offen.');
+   }
+   refreshInStore(frame,state);
+  };
+  dialog.addEventListener('click',event=>{
+   const button=event.target.closest('[data-in-store-item]');
+   if(!button)return;
+   const item=readInStoreItems(frame).find(entry=>entry.key===button.dataset.inStoreItem);
+   if(item)toggle(item);
+  });
+  state.undo.addEventListener('click',()=>{
+   const last=state.last;
+   const item=last&&readInStoreItems(frame).find(entry=>entry.key===last.key&&entry.checked===last.after);
+   if(item)toggle(item,true);
+   else refreshInStore(frame,state);
+  });
+ }
+ if(!form.parentElement.querySelector('[data-open-in-store]')){
+  const button=frame.createElement('button');
+  button.type='button';
+  button.dataset.openInStore='';
+  button.textContent='Im Laden';
+  button.setAttribute('aria-haspopup','dialog');
+  button.addEventListener('click',()=>{
+   state.last=null;
+   state.status.textContent='';
+   state.done.open=false;
+   state.signature=null;
+   state.dialog.showModal();
+   refreshInStore(frame,state);
+   state.store.focus({preventScroll:true});
+  });
+  form.before(button);
+ }
+ refreshInStore(frame,state);
+}
 function drawOnlineRings(){
  syncProfilePush();
  for(const row of document.querySelectorAll('#family-list [data-member-name]')){
@@ -1667,6 +1830,7 @@ function drawOnlineRings(){
  installShoppingCategoryPicker(frame);
  installPrintButtons(frame);
  installShoppingLayout(frame);
+ installInStore(frame);
  installFamilyPatchnotes(frame);
  showCalendarDelete(frame);
  decorateGallery(frame);
