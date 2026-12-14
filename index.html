@@ -186,6 +186,17 @@ dialog[data-in-store]{width:min(640px,calc(100% - 16px));max-height:calc(100dvh 
 .in-store-done{margin-block-start:12px}
 .in-store-done summary{cursor:pointer;padding:7px 0}
 
+
+[data-open-calendar-search]{margin-block:0 10px}
+dialog[data-calendar-search]{width:min(610px,calc(100% - 16px));max-height:calc(100dvh - 16px);overflow:auto;overscroll-behavior:contain}
+[data-calendar-search] header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+[data-calendar-search] header :is(h2,form){margin:0}
+[data-calendar-search]>label{display:grid;gap:4px;margin-bottom:8px}
+[data-calendar-search]>label :is(input,select){width:100%;min-width:0}
+[data-calendar-search-results] ul{list-style:none;padding:0;display:grid;gap:6px}
+[data-calendar-search-results] li{display:grid;gap:3px;padding:8px 10px;border:1px solid var(--control-border,var(--line));border-radius:12px;overflow-wrap:anywhere}
+[data-calendar-search-results] li span{font-size:.875rem;color:var(--muted)}
+
 form#shopping{overflow-anchor:none}
 
 form#shopping[data-shopping-layout]{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:start}
@@ -692,6 +703,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ 'Termine lassen sich nach Suchbegriff und Person filtern. Die Treffer sind in anstehende, laufende und vergangene Termine gegliedert.',
  '„Im Laden“ zeigt die Einkaufsliste nach Geschäft und Kategorie. Ganze Zeilen sind antippbar, abgehakte Artikel stehen unter „Erledigt“ und der letzte Schritt lässt sich rückgängig machen.',
  'Das Handymenü bündelt Speiseplan, To-do, Galerie und Finanzen unter „Mehr“. Die Galerie liegt neben Finanzen. Ein Punkt weist auf neue Inhalte hin.',
  'Die Startseite zeigt laufende mehrtägige Termine und das für heute geplante Essen. Der Familienbereich nutzt die volle Displayhöhe und hat auf Handys schmalere Seitenränder.',
@@ -706,7 +718,7 @@ function appendWebReleaseNotes(notes){
  const block=doc.createElement('section');
  block.dataset.webReleaseNotes='';
  const title=doc.createElement('strong');
- title.textContent='14. Dezember 2026 · Web-Oberfläche';
+ title.textContent='Web-Oberfläche · 14.–15. Dezember 2026';
  const list=doc.createElement('ul');
  for(const change of webReleaseNotes){
   const item=doc.createElement('li');
@@ -1816,6 +1828,77 @@ function installInStore(frame){
  }
  refreshInStore(frame,state);
 }
+const calendarSearchViews=new WeakMap();
+function installCalendarSearch(frame){
+ const heading=frame.querySelector('main h1');
+ if(heading?.textContent.trim()!=='Kalender'||!frame.defaultView.wilkzeitCalendarSearch)return;
+ let state=calendarSearchViews.get(frame);
+ if(!state){
+  const dialog=frame.createElement('dialog');
+  dialog.dataset.calendarSearch='';
+  dialog.setAttribute('aria-labelledby','calendar-search-title');
+  dialog.innerHTML='<header><h2 id="calendar-search-title">Termine suchen</h2><form method="dialog"><button>Schließen</button></form></header><label>Suchbegriff <input type="search" placeholder="z. B. Zahnarzt"></label><label>Person <select><option value="">Alle Personen</option></select></label><p role="status"></p><div data-calendar-search-results></div>';
+  frame.body.append(dialog);
+  const input=dialog.querySelector('input');
+  const select=dialog.querySelector('select');
+  const results=dialog.querySelector('[data-calendar-search-results]');
+  const status=dialog.querySelector('[role="status"]');
+  let signature, peopleKey;
+  function refresh(){
+   if(!dialog.open)return;
+   const {names,upcoming,past}=frame.defaultView.wilkzeitCalendarSearch(input.value,select.value);
+   const nameKey=JSON.stringify(names);
+   if(nameKey!==peopleKey){
+    peopleKey=nameKey;
+    const selected=select.value;
+    select.replaceChildren(new frame.defaultView.Option('Alle Personen',''),...names.map(name=>new frame.defaultView.Option(name,name)));
+    select.value=names.includes(selected)?selected:'';
+    if(selected&&!select.value){refresh();return}
+   }
+   const key=JSON.stringify([upcoming,past]);
+   if(key===signature)return;
+   signature=key;
+   const count=upcoming.length+past.length;
+   status.textContent=count===0?'Keine passenden Termine.':count===1?'1 Termin gefunden.':count+' Termine gefunden.';
+   const output=frame.createDocumentFragment();
+   for(const [label,entries] of [['Anstehend und laufend',upcoming],['Vergangen',past]]){
+    if(!entries.length)continue;
+    const title=frame.createElement('h3');
+    title.textContent=label;
+    const list=frame.createElement('ul');
+    for(const entry of entries){
+     const item=frame.createElement('li');
+     const name=frame.createElement('strong');
+     name.textContent=entry.title;
+     const detail=frame.createElement('span');
+     detail.textContent=[entry.schedule,entry.type,entry.status,...entry.names].filter(Boolean).join(' · ');
+     item.append(name,detail);
+     list.append(item);
+    }
+    output.append(title,list);
+   }
+   results.replaceChildren(output);
+  }
+  input.addEventListener('input',refresh);
+  select.addEventListener('change',refresh);
+  state={dialog,input,refresh};
+  calendarSearchViews.set(frame,state);
+ }
+ if(!heading.parentElement.querySelector('[data-open-calendar-search]')){
+  const button=frame.createElement('button');
+  button.type='button';
+  button.dataset.openCalendarSearch='';
+  button.textContent='Termine suchen';
+  button.setAttribute('aria-haspopup','dialog');
+  button.addEventListener('click',()=>{
+   state.dialog.showModal();
+   state.refresh();
+   state.input.focus({preventScroll:true});
+  });
+  heading.after(button);
+ }
+ state.refresh();
+}
 function drawOnlineRings(){
  syncProfilePush();
  for(const row of document.querySelectorAll('#family-list [data-member-name]')){
@@ -1833,6 +1916,7 @@ function drawOnlineRings(){
  installInStore(frame);
  installFamilyPatchnotes(frame);
  showCalendarDelete(frame);
+ installCalendarSearch(frame);
  decorateGallery(frame);
  showMealStart(frame);
  installChatScrolling(frame);
@@ -2180,6 +2264,7 @@ async function openFamilySession(token,deadline,expiresAt,keep=null){
   editableProfiles=new Set(allowedProfiles);
   const upcomingScript="const wilkzeitCalendarClock=new Intl.DateTimeFormat('de-DE',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});\nwindow.wilkzeitUpdateUpcoming=function(){\n const card=document.querySelector('main .upcoming');\n const heading=card?.querySelector(':scope > .heading');\n if(!heading||typeof events==='undefined'||typeof eventRow!=='function')return;\n const clock=Object.fromEntries(wilkzeitCalendarClock.formatToParts(new Date()).map(({type,value})=>[type,value]));\n const today=clock.year+'-'+clock.month+'-'+clock.day;\n const now=clock.hour+':'+clock.minute;\n const time=value=>typeof value==='string'&&/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(value)?value:'';\n const upcoming=events.filter(entry=>{\n  if(entry[8]==='cancelled'||entry[8]==='done'||typeof entry[3]!=='string')return false;\n  const last=typeof entry[9]==='string'&&entry[9]>=entry[3]?entry[9]:entry[3];\n  if(last<today)return false;\n  if(last>today)return true;\n  const start=time(entry[4]);\n  const end=time(entry[5]);\n  const expiry=end&&(last!==entry[3]||end>=start)?end:last===entry[3]?start:'';\n  return !expiry||expiry>now;\n }).sort((a,b)=>a[3].localeCompare(b[3])||time(a[4]).localeCompare(time(b[4]))).slice(0,3);\n const key=JSON.stringify(upcoming);\n if(card.dataset.upcomingEntries===key)return;\n const output=document.createElement('template');\n output.innerHTML=upcoming.map(eventRow).join('')||'<p>Keine Termine geplant.</p>';\n card.dataset.upcomingEntries=key;\n card.replaceChildren(heading,output.content);\n};\n";
   const mealStartScript="let wilkzeitAppliedMealAnchor;\nfunction wilkzeitMealWeekday(offset){\n return new Intl.DateTimeFormat('de-DE',{weekday:'long',timeZone:'UTC'}).format(new Date(shiftDate(mealWeek,offset)+'T12:00:00Z'));\n}\nwindow.wilkzeitApplyMealStart=function(anchor,showChosenDate=false){\n if(typeof mealAnchor==='undefined'||typeof mealWeek==='undefined'||(!showChosenDate&&wilkzeitAppliedMealAnchor===anchor))return;\n wilkzeitAppliedMealAnchor=anchor;\n const todayStamp=Date.parse(sampleDay(0));\n const offset=Math.max(0,Math.floor((todayStamp-Date.parse(anchor))/604800000));\n const nextWeek=showChosenDate?anchor:shiftDate(anchor,offset*7);\n const changed=mealAnchor!==anchor||mealWeek!==nextWeek;\n mealAnchor=anchor;\n mealWeek=nextWeek;\n if(changed&&page==='Speiseplan')render();\n};\n";
+  const calendarSearchScript="window.wilkzeitCalendarSearch=function(query,person){\n const fold=value=>String(value??'').toLocaleLowerCase('de-DE').normalize('NFD').replace(/\\p{M}/gu,'').replace(/\u00df/g,'ss');\n const terms=fold(query).trim().split(/\\s+/).filter(Boolean);\n const today=sampleDay(0);\n const entries=events.filter(entry=>/^\\d{4}-\\d{2}-\\d{2}$/.test(entry[3])).map(entry=>({\n  title:String(entry[1]??''),type:String(entry[2]??''),start:entry[3],time:entry[4]??'',\n  end:entry[9]>=entry[3]?entry[9]:entry[3],schedule:eventSchedule(entry),\n  names:participants(entry[0]),status:entry[8]==='cancelled'?'Abgesagt':entry[8]==='done'?'Erledigt':''\n }));\n const names=[...new Set([...Object.keys(people),...entries.flatMap(entry=>entry.names)])];\n const matches=entries.filter(entry=>\n  (!person||entry.names.includes(person))&&\n  terms.every(term=>fold([entry.title,entry.type,...entry.names].join(' ')).includes(term)));\n const upcoming=matches.filter(entry=>entry.end>=today);\n const past=matches.filter(entry=>entry.end<today);\n const order=(a,b)=>a.start.localeCompare(b.start)||String(a.time).localeCompare(String(b.time));\n upcoming.sort(order);\n past.sort((a,b)=>order(b,a));\n return {names,upcoming,past};\n};\n";
   const dessertFact="'Lieblingsessen',details.favorite],";
   const dessertField="['favorite','Lieblingsessen','text'],";
   const profileKeys="['birthday','favorite','hobbies']";
@@ -2211,7 +2296,7 @@ async function openFamilySession(token,deadline,expiresAt,keep=null){
    .replace("const html=`<div class=\"nav-primary\">${tabs.slice(0,4).join('')}</div><div class=\"nav-secondary\">${tabs.slice(4).join('')}</div>`;\n if(nav.innerHTML!==html)nav.innerHTML=html;", "const html=`${tabs[0]}${tabs[1]}${tabs[2]}${tabs[5].replace('>Einkaufsliste','>Einkauf')}<details class=\"wilkzeit-more\"><summary>Mehr</summary><div class=\"wilkzeit-more-panel\">${tabs[4]}${tabs[3]}${tabs[6]}</div></details>`;\n nav.classList.add('wilkzeit-navigation');\n const copy=nav.cloneNode(true);\n copy.querySelector('[data-gallery-shortcut]')?.remove();\n copy.querySelector('.wilkzeit-more')?.removeAttribute('open');\n const template=document.createElement('template');\n template.innerHTML=html;\n if(copy.innerHTML!==template.innerHTML){\n  const wasOpen=nav.querySelector('.wilkzeit-more')?.open;\n  nav.replaceChildren(template.content);\n  nav.querySelector('.wilkzeit-more').open=Boolean(wasOpen);\n }\n nav.onclick=event=>{\n  if(event.target.closest('button'))nav.querySelector('.wilkzeit-more').open=false;\n };")
    .replaceAll(shoppingFocusGuard,shoppingFocusGuard+'&&'+shoppingDraftGuard).replace(/\bconst(\s+mealAnchor\s*=)/,'let$1')
    .replace(/function mealPlan\(\)\s*\{[\s\S]*?(?=const recipeDialog)/,part=>part.replaceAll('weekdays[day]','wilkzeitMealWeekday(day)'))
-   .replace(/<\/body>/i,()=>'<script>'+upcomingScript+mealStartScript+'</scr'+'ipt></body>');
+   .replace(/<\/body>/i,()=>'<script>'+upcomingScript+mealStartScript+calendarSearchScript+'</scr'+'ipt></body>');
   const familyTheme=document.querySelector('#wilkzeit-family-theme').textContent;
   familyApp.srcdoc=familyHtml.replace(/<\/head>/i,()=>'<style>'+familyTheme+'</style></head>').replace(/\bprofile\s*=\s*(['"])Patrick\1/,()=> 'profile='+JSON.stringify(own.display_name));
   syncPresence();
