@@ -130,6 +130,10 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 input,textarea,[contenteditable]:not([contenteditable="false"]){-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 </style>
 <style id="wilkzeit-family-theme" media="not all">
+.item[data-meal-cooked]{background:#e5dce9;border-inline-start:4px solid #79578d}
+html[data-theme=dark] .item[data-meal-cooked]{background:#18121f;border-inline-start:4px solid #ab86cf}
+.meal-day-actions label{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+
 [data-gallery-shortcut]{display:inline-grid;place-items:center;position:relative}
 [data-gallery-shortcut] span:not([hidden]){position:absolute;inset:5px 5px auto auto;width:9px;height:9px;border-radius:50%;background:#c64f82;box-shadow:0 0 0 2px var(--bg)}
 [data-gallery-feedback]{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-block:8px}
@@ -1891,6 +1895,14 @@ async function openFamilySession(token,deadline,expiresAt,keep=null){
   const shoppingFocusGuard="!['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName)";
   const shoppingDraftGuard="!document.activeElement?.closest('form#shopping')&&!document.querySelector('form#shopping [data-shopping-category-picker][open]')&&!document.querySelector('form#shopping input[name=title]')?.value&&!document.querySelector('form#shopping input[name=amount]')?.value";
   const familyHtml=familySource
+   .replace("const confirmedMeals=new Map","const cookedMeals=new Map(Object.entries(savedMeals.cooked??{}));\nconst confirmedMeals=new Map")
+   .replaceAll("portionsByWeek:Object.fromEntries(portionsByWeek),","cooked:Object.fromEntries(cookedMeals),portionsByWeek:Object.fromEntries(portionsByWeek),")
+   .replace("[[mealRatings,value.ratings]","[[cookedMeals,value.cooked],[mealRatings,value.ratings]")
+   .replace(" portionsByWeek.delete(mealWeek);"," cookedMeals.delete(mealWeek);\n portionsByWeek.delete(mealWeek);")
+   .replace("  schedule[Number(field.dataset.mealDay)]=Number(field.value);","  const day=Number(field.dataset.mealDay);\n  const next=Number(field.value);\n  if(schedule[day]!==next){\n   const flags=Array.from({length:7},(_,i)=>Boolean(cookedMeals.get(mealWeek)?.[i]));\n   flags[day]=false;\n   saveCookedMeals(flags);\n  }\n  schedule[day]=next;")
+   .replace("function mealPlan(){","function mealDayActions(day){\n const cooked=Boolean(cookedMeals.get(mealWeek)?.[day]);\n const targets=Array.from({length:7},(_,i)=>i===day?'':`<option value=\"${i}\">${wilkzeitMealWeekday(i)}</option>`).join('');\n return `<div class=\"row meal-day-actions\"><label>Tauschen mit <select data-swap-meal=\"${day}\" aria-label=\"${wilkzeitMealWeekday(day)} tauschen mit\"><option value=\"\">Tag wählen</option>${targets}</select></label><label><input type=\"checkbox\" data-cooked-meal=\"${day}\" ${cooked?'checked':''}> Gekocht</label></div>`;\n}\nfunction saveCookedMeals(flags){\n if(flags.some(Boolean))cookedMeals.set(mealWeek,flags);\n else cookedMeals.delete(mealWeek);\n}\ndocument.addEventListener('change',event=>{\n const field=event.target;\n if(!field.matches('[data-swap-meal],[data-cooked-meal]'))return;\n const day=Number(field.dataset.swapMeal??field.dataset.cookedMeal);\n const flags=Array.from({length:7},(_,i)=>Boolean(cookedMeals.get(mealWeek)?.[i]));\n if(field.hasAttribute('data-cooked-meal')){\n  flags[day]=field.checked;\n  saveCookedMeals(flags);\n  field.closest('.item').toggleAttribute('data-meal-cooked',field.checked);\n }else{\n  if(field.value==='')return;\n  const target=Number(field.value);\n  if(!Number.isInteger(target)||target<0||target>6||target===day)return;\n  const plan=weeklyMeals().slice();\n  const confirmed=confirmedMeals.get(mealWeek)===plan.join(',');\n  const portions=plan.map((_,i)=>getMealPortions(i));\n  for(const list of [plan,portions,flags]){\n   [list[day],list[target]]=[list[target],list[day]];\n  }\n  mealOverrides.set(mealWeek,plan);\n  portionsByWeek.set(mealWeek,portions);\n  saveCookedMeals(flags);\n  if(confirmed)confirmedMeals.set(mealWeek,plan.join(','));\n }\n saveMeals();\n if(field.hasAttribute('data-swap-meal')){\n  render();\n  main.querySelector(`[data-swap-meal=\"${day}\"]`)?.focus({preventScroll:true});\n }\n});\nfunction mealPlan(){")
+   .replace("const schedule=plan.map((meal,day)=>`<div class=\"item\">","const schedule=plan.map((meal,day)=>`<div class=\"item\" ${cookedMeals.get(mealWeek)?.[day]?'data-meal-cooked':''}>")
+   .replace("${ratingOptions(meal)}</select></label></div>`","${ratingOptions(meal)}</select></label>${mealDayActions(day)}</div>`")
    .replace(/(const shoppingCategories\s*=\s*\[[^\]\n]*)(\])/, "$1,'Weihnachten & Silvester'$2")
    .replace("const categories=[...shoppingCategories,...customShoppingCategories(),'Sonstiges'];", "const categories=[...new Set([...shoppingCategories,...customShoppingCategories(),'Sonstiges'])];")
    .replace('<select name="unit"><option>Stück</option><option>g</option>', '<select name="unit"><option>Stück</option><option>6er</option><option>g</option>')
