@@ -675,7 +675,45 @@ function installPrintButtons(frame){
  }
 }
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
-const mealUpdate='14. Dezember 2026 · Im Speiseplan lassen sich zwei Tage derselben Woche über „Tauschen mit“ tauschen. Portionen und „Gekocht“-Markierung wechseln mit dem Gericht den Platz. Als gekocht markierte Gerichte sind dunkler hinterlegt. Direkt daneben könnt ihr ein Gericht als ausgefallen markieren. Zutaten ausgefallener Gerichte entfallen in der automatischen Einkaufsliste.';
+// Update this list with every user-visible web release. Android build notes keep their own version number.
+const webReleaseNotes=[
+ 'Das Handymenü bündelt Speiseplan, To-do, Galerie und Finanzen unter „Mehr“. Die Galerie liegt neben Finanzen. Ein Punkt weist auf neue Inhalte hin.',
+ 'Die Startseite zeigt laufende mehrtägige Termine und das für heute geplante Essen. Der Familienbereich nutzt die volle Displayhöhe und hat auf Handys schmalere Seitenränder.',
+ 'Beim Reiterwechsel startet die neue Ansicht oben.',
+ 'Im Speiseplan lassen sich zwei Tage derselben Woche samt Portionen und Status tauschen. Gekochte Gerichte sind dunkler markiert. Ausgefallene Gerichte zählen bei den automatisch berechneten Einkaufsmengen nicht mit.',
+ 'Das Artikelfeld und „Hinzufügen“ stehen oben. Menge, Einheit, Geschäft und Kategorie sind darunter angeordnet. Drucken und „Abgehakte Artikel löschen“ findest du im Listenmenü.',
+ 'Diese Web-Änderungen erscheinen jetzt auch im Patchnotes-Menü der Android-App.'
+];
+function appendWebReleaseNotes(notes){
+ if(notes.querySelector('[data-web-release-notes]'))return;
+ const doc=notes.ownerDocument;
+ const block=doc.createElement('section');
+ block.dataset.webReleaseNotes='';
+ const title=doc.createElement('strong');
+ title.textContent='14. Dezember 2026 · Web-Oberfläche';
+ const list=doc.createElement('ul');
+ for(const change of webReleaseNotes){
+  const item=doc.createElement('li');
+  item.textContent=change;
+  list.append(item);
+ }
+ block.append(title,list);
+ (notes.querySelector('summary')??notes.firstElementChild)?.after(block);
+}
+function installFamilyPatchnotes(frame){
+ const footer=[...frame.querySelectorAll('footer')].find(node=>node.textContent.includes('Familienbereich'));
+ if(!footer)return;
+ let notes=footer.querySelector('.family-patchnotes')??frame.querySelector('.family-patchnotes');
+ if(!notes){
+  notes=frame.createElement('details');
+  notes.className='family-patchnotes';
+  const summary=frame.createElement('summary');
+  summary.textContent='Was ist neu? (Patchnotes)';
+  notes.append(summary);
+  footer.append(notes);
+ }
+ appendWebReleaseNotes(notes);
+}
 const profileUpdate='In den Profileinstellungen stehen Hell, Dunkel und Automatisch zur Auswahl. Neue Profilfotos lassen sich vor dem Speichern zoomen und ausrichten. Auswahllisten sind im Dunkelmodus besser lesbar.';
 let themeChoice='auto';
 function applyTheme(){
@@ -723,9 +761,8 @@ function addProfileAppearance(frame,settings,name){
  title.textContent='Was ist neu?';
  const text=frame.createElement('p');
  text.textContent=profileUpdate;
- const mealNote=frame.createElement('p');
- mealNote.textContent=mealUpdate;
- notes.append(title,mealNote,text);
+ notes.append(title,text);
+ appendWebReleaseNotes(notes);
  settings.querySelector('h3')?.after(label,notes);
 }
 let editableProfiles=new Set();
@@ -1630,6 +1667,7 @@ function drawOnlineRings(){
  installShoppingCategoryPicker(frame);
  installPrintButtons(frame);
  installShoppingLayout(frame);
+ installFamilyPatchnotes(frame);
  showCalendarDelete(frame);
  decorateGallery(frame);
  showMealStart(frame);
@@ -2571,11 +2609,8 @@ html[data-theme=dark] [data-wilkzeit-top]{background:#302343;color:#f0dbff}
   summary.textContent='Was ist neu?';
   const body=document.createElement('p');
   body.textContent='12. Dezember 2026 · Gespeicherte Zugangsdaten lösen die Anmeldung automatisch aus. Die automatische Abmeldung greift nach zehn Minuten ohne Bedienung. Die Einkaufsliste speichert Änderungen zuverlässiger. Mengen lassen sich beim Hinzufügen angeben und später per Stift ändern. '+profileUpdate;
-  const mealNote=document.createElement('p');
-  mealNote.textContent=mealUpdate;
-  const navigationNote=document.createElement('p');
-  navigationNote.textContent='14. Dezember 2026 · Neue Handy-Navigation mit Mehr-Menü. Auf der Startseite stehen laufende Termine und das für heute geplante Essen. Der Familienbereich nutzt die volle Displayhöhe und hat auf Handys schmalere Seitenränder. Beim Reiterwechsel beginnt die neue Ansicht oben. In der Einkaufsliste steht die Artikeleingabe oben. Druck und Aufräumen sind im Listenmenü.';
-  details.append(summary,navigationNote,mealNote,body);
+  details.append(summary,body);
+  appendWebReleaseNotes(details);
   update.after(details);
  }
  new MutationObserver(addPatchnotes).observe(document.body,{childList:true,subtree:true});
