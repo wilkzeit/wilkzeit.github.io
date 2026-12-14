@@ -207,7 +207,12 @@ dialog[data-calendar-search]{width:min(610px,calc(100% - 16px));max-height:calc(
 [data-calendar-layers-list] ul{padding-inline-start:24px}
 [data-layer-kind=school]::marker{color:#4f9bdc}
 [data-layer-kind=public]::marker{color:#e48a39}
-[data-layer-kind=shift]::marker{color:#a46be1}
+[data-layer-kind=shift]::marker{color:var(--shift-color,#a46be1)}
+[data-calendar-layers~=shift]{position:relative}
+[data-calendar-layers="shift"]{box-shadow:none}
+[data-day-shift-colors]{position:absolute;inset:4px 4px auto auto;display:flex;gap:2px;pointer-events:none}
+[data-day-shift-colors]>i{width:7px;height:7px;border-radius:50%;background:var(--shift-color);outline:1px solid var(--ink,#30234c)}
+[data-shift-rows] input[type=color]{height:38px;cursor:pointer}
 [data-calendar-layers]{box-shadow:inset 0 -3px #a46be1}
 [data-calendar-layers~=school]{box-shadow:inset 0 -3px #4f9bdc}
 [data-calendar-layers~=public]{box-shadow:inset 0 -3px #e48a39}
@@ -738,6 +743,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ 'Jede Schicht hat eine frei wählbare Farbe. Die Farbe erscheint im Kalender und in der Liste der Schichten.',
  'Serientermine lassen sich täglich, wöchentlich, monatlich oder jährlich wiederholen. Änderungen und Löschungen können einen Termin, alle folgenden oder die ganze Serie betreffen.',
  'Im Kalendermenü findest du die Terminsuche, regionale Ferien und Feiertage sowie den wiederkehrenden Schichtplan. Mehrere Bundesländer lassen sich gleichzeitig anzeigen.',
  'Termine lassen sich nach Suchbegriff und Person filtern. Die Treffer sind in anstehende, laufende und vergangene Termine gegliedert.',
@@ -1966,6 +1972,10 @@ function regionalEntries(data,settings,start,end){
  }
  return entries;
 }
+function calendarShiftColor(row){
+ if(/^#[\da-f]{6}$/i.test(row.color??''))return row.color.toLowerCase();
+ return ({nacht:'#8155c7','spät':'#c97614',früh:'#27865d'})[String(row.name??'').trim().toLowerCase()]??'#a46be1';
+}
 const calendarShiftDefaults=[
  {name:'Nacht',start:'22:00',end:'06:00',days:[0,1,2,3,4]},
  {name:'Spät',start:'14:00',end:'22:00',days:[1,2,3,4,5]},
@@ -1985,7 +1995,7 @@ function shiftEntries(plan,start,end){
   const overnight=row.end<=row.start;
   const to=overnight?dateKey(time+day):from;
   if(to<start)continue;
-  selected.push({kind:'shift',from,to,title:row.name,regions:[],time:row.start+'–'+row.end+(overnight?' (+1 Tag)':'')});
+  selected.push({kind:'shift',from,to,title:row.name,regions:[],color:calendarShiftColor(row),time:row.start+'–'+row.end+(overnight?' (+1 Tag)':'')});
  }
  return selected;
 }
@@ -2251,8 +2261,8 @@ function openCalendarShifts(frame,state){
  anchor.value=state.settings.shift?.anchor??'';
  function addRow(row){
   const fieldset=frame.createElement('fieldset');
-  fieldset.innerHTML='<label>Schicht <input name="name" required maxlength="45"></label><label>Von <input name="start" type="time" required></label><label>Bis <input name="end" type="time" required></label><div class="calendar-shift-days"></div><button type="button">Woche entfernen</button>';
-  for(const field of fieldset.querySelectorAll('input'))field.value=row[field.name];
+  fieldset.innerHTML='<label>Schicht <input name="name" required maxlength="45"></label><label>Von <input name="start" type="time" required></label><label>Bis <input name="end" type="time" required></label><label>Farbe <input name="color" type="color"></label><div class="calendar-shift-days"></div><button type="button">Woche entfernen</button>';
+  for(const field of fieldset.querySelectorAll('input'))field.value=field.name==='color'?calendarShiftColor(row):row[field.name];
   const days=fieldset.querySelector('.calendar-shift-days');
   for(const [number,day] of ['So','Mo','Di','Mi','Do','Fr','Sa'].entries()){
    const label=frame.createElement('label');
@@ -2277,7 +2287,7 @@ function openCalendarShifts(frame,state){
   else{
    const schedule=[...rows.children].map(row=>({
     name:row.querySelector('[name=name]').value.trim(),start:row.querySelector('[name=start]').value,
-    end:row.querySelector('[name=end]').value,days:[...row.querySelectorAll('input:checked')].map(input=>Number(input.value))
+    end:row.querySelector('[name=end]').value,color:calendarShiftColor({color:row.querySelector('[name=color]').value}),days:[...row.querySelectorAll('input:checked')].map(input=>Number(input.value))
    }));
    if(!schedule.length||schedule.some(row=>!row.name||row.start===row.end)||new Date(anchor.value).getUTCDay()!==0){
     event.preventDefault();
@@ -2321,7 +2331,24 @@ function refreshCalendarOverlays(frame,state){
   .sort((a,b)=>a.from.localeCompare(b.from)||a.title.localeCompare(b.title,'de'));
  for(const cell of cells){
   const date=cell.dataset.day;
-  const types=[...new Set(entries.filter(entry=>entry.from<=date&&date<=entry.to).map(entry=>entry.kind))].join(' ');
+  const dayEntries=entries.filter(entry=>entry.from<=date&&date<=entry.to);
+  const types=[...new Set(dayEntries.map(entry=>entry.kind))].join(' ');
+  const colors=[...new Set(dayEntries.filter(entry=>entry.kind==='shift').map(entry=>entry.color))];
+  let dots=cell.querySelector('[data-day-shift-colors]');
+  if(!colors.length)dots?.remove();
+  else if(dots?.dataset.dayShiftColors!==colors.join(',')){
+   if(!dots){
+    dots=frame.createElement('span');
+    dots.setAttribute('aria-hidden','true');
+    cell.append(dots);
+   }
+   dots.dataset.dayShiftColors=colors.join(',');
+   dots.replaceChildren(...colors.map(color=>{
+    const dot=frame.createElement('i');
+    dot.style.setProperty('--shift-color',color);
+    return dot;
+   }));
+  }
   if(types&&cell.dataset.calendarLayers!==types)cell.dataset.calendarLayers=types;
   else if(!types&&cell.hasAttribute('data-calendar-layers'))cell.removeAttribute('data-calendar-layers');
  }
@@ -2344,6 +2371,7 @@ function refreshCalendarOverlays(frame,state){
  list.replaceChildren(...entries.map(entry=>{
   const item=frame.createElement('li');
   item.dataset.layerKind=entry.kind;
+  if(entry.kind==='shift')item.style.setProperty('--shift-color',entry.color);
   const period=format(entry.from)+(entry.to!==entry.from&&!entry.time?' – '+format(entry.to):'');
   item.textContent=[period,entry.title,entry.regions.join(', '),entry.time].filter(Boolean).join(' · ');
   return item;
