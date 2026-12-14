@@ -1927,6 +1927,7 @@ async function openFamilySession(token,deadline,expiresAt,keep=null){
   const shoppingFocusGuard="!['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName)";
   const shoppingDraftGuard="!document.activeElement?.closest('form#shopping')&&!document.querySelector('form#shopping [data-shopping-category-picker][open]')&&!document.querySelector('form#shopping input[name=title]')?.value&&!document.querySelector('form#shopping input[name=amount]')?.value";
   const familyHtml=familySource
+   .replace("function render(){\n renderNavigation();", "let wilkzeitRenderedPage;\nfunction render(){\n if(wilkzeitRenderedPage!==page){\n  wilkzeitRenderedPage=page;\n  window.scrollTo({top:0,left:0,behavior:'instant'});\n }\n renderNavigation();")
    .replace("function home(){", "function wilkzeitTodayMeal(){\n const dayKey=sampleDay(0);\n const daysSinceAnchor=Math.round((Date.parse(dayKey)-Date.parse(mealAnchor))/86400000);\n const day=((daysSinceAnchor%7)+7)%7;\n const week=shiftDate(dayKey,-day);\n const meal=mealOverrides.get(week)?.[day];\n if(meal==null||!meals[meal])return '';\n const state=cookedMeals.get(week)?.[day];\n return `<section class=\"card wilkzeit-today-meal\"><div><strong>Heute auf dem Speiseplan</strong><div>${escapeHtml(meals[meal][0])}${state==='skipped'?' \u00b7 Ausgefallen':state===true?' \u00b7 Gekocht':''}</div></div>${go('Speiseplan','Speiseplan \u00f6ffnen')}</section>`;\n}\nfunction home(){")
    .replace("${upcomingTasks()}${gallery()}", "${upcomingTasks()}${wilkzeitTodayMeal()}${gallery()}")
    .replace("const confirmedMeals=new Map","const cookedMeals=new Map(Object.entries(savedMeals.cooked??{}));\nconst confirmedMeals=new Map")
@@ -2510,7 +2511,7 @@ html[data-theme=dark] [data-wilkzeit-top]{background:#302343;color:#f0dbff}
   const mealNote=document.createElement('p');
   mealNote.textContent=mealUpdate;
   const navigationNote=document.createElement('p');
-  navigationNote.textContent='14. Dezember 2026 · Neue Handy-Navigation mit Mehr-Menü. Auf der Startseite stehen laufende Termine und das für heute geplante Essen. Der Familienbereich nutzt die volle Displayhöhe und hat auf Handys schmalere Seitenränder.';
+  navigationNote.textContent='14. Dezember 2026 · Neue Handy-Navigation mit Mehr-Menü. Auf der Startseite stehen laufende Termine und das für heute geplante Essen. Der Familienbereich nutzt die volle Displayhöhe und hat auf Handys schmalere Seitenränder. Beim Reiterwechsel beginnt die neue Ansicht oben.';
   details.append(summary,navigationNote,mealNote,body);
   update.after(details);
  }
