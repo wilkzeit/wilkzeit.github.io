@@ -629,6 +629,7 @@ function installPrintButtons(frame){
  }
 }
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
+const mealUpdate='14. Dezember 2026 · Im Speiseplan lassen sich zwei Tage derselben Woche über „Tauschen mit“ tauschen. Portionen und „Gekocht“-Markierung wechseln mit dem Gericht den Platz. Als gekocht markierte Gerichte sind dunkler hinterlegt.';
 const profileUpdate='In den Profileinstellungen stehen Hell, Dunkel und Automatisch zur Auswahl. Neue Profilfotos lassen sich vor dem Speichern zoomen und ausrichten. Auswahllisten sind im Dunkelmodus besser lesbar.';
 let themeChoice='auto';
 function applyTheme(){
@@ -676,7 +677,9 @@ function addProfileAppearance(frame,settings,name){
  title.textContent='Was ist neu?';
  const text=frame.createElement('p');
  text.textContent=profileUpdate;
- notes.append(title,text);
+ const mealNote=frame.createElement('p');
+ mealNote.textContent=mealUpdate;
+ notes.append(title,mealNote,text);
  settings.querySelector('h3')?.after(label,notes);
 }
 let editableProfiles=new Set();
@@ -2472,7 +2475,9 @@ html[data-theme=dark] [data-wilkzeit-top]{background:#302343;color:#f0dbff}
   summary.textContent='Was ist neu?';
   const body=document.createElement('p');
   body.textContent='12. Dezember 2026 · Gespeicherte Zugangsdaten lösen die Anmeldung automatisch aus. Die automatische Abmeldung greift nach zehn Minuten ohne Bedienung. Die Einkaufsliste speichert Änderungen zuverlässiger. Mengen lassen sich beim Hinzufügen angeben und später per Stift ändern. '+profileUpdate;
-  details.append(summary,body);
+  const mealNote=document.createElement('p');
+  mealNote.textContent=mealUpdate;
+  details.append(summary,mealNote,body);
   update.after(details);
  }
  new MutationObserver(addPatchnotes).observe(document.body,{childList:true,subtree:true});
