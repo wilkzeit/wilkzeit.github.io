@@ -222,6 +222,16 @@ dialog[data-calendar-search]{width:min(610px,calc(100% - 16px));max-height:calc(
 .calendar-shift-days{display:flex;flex-wrap:wrap;gap:8px}
 .calendar-shift-days label{justify-items:center}
 
+dialog[data-calendar-series]{width:min(660px,calc(100% - 16px));max-height:calc(100dvh - 16px);overflow:auto}
+[data-calendar-series] header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+[data-calendar-series] header :is(h2,form){margin:0}
+[data-series-form]{display:grid;gap:8px}
+[data-series-form] label{display:grid;gap:4px;min-width:0}
+[data-series-form] input:not([type=checkbox]),[data-series-form] select{width:100%;min-width:0}
+.series-grid:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.series-grid small{grid-column:1/-1}
+[data-series-people]{display:flex;flex-wrap:wrap;gap:8px;border:1px solid var(--control-border,var(--line));border-radius:12px}
+[data-series-people] label{display:flex;align-items:center}
 form#shopping{overflow-anchor:none}
 
 form#shopping[data-shopping-layout]{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:start}
@@ -728,6 +738,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ 'Serientermine lassen sich täglich, wöchentlich, monatlich oder jährlich wiederholen. Änderungen und Löschungen können einen Termin, alle folgenden oder die ganze Serie betreffen.',
  'Im Kalendermenü findest du die Terminsuche, regionale Ferien und Feiertage sowie den wiederkehrenden Schichtplan. Mehrere Bundesländer lassen sich gleichzeitig anzeigen.',
  'Termine lassen sich nach Suchbegriff und Person filtern. Die Treffer sind in anstehende, laufende und vergangene Termine gegliedert.',
  '„Im Laden“ zeigt die Einkaufsliste nach Geschäft und Kategorie. Ganze Zeilen sind antippbar, abgehakte Artikel stehen unter „Erledigt“ und der letzte Schritt lässt sich rückgängig machen.',
@@ -1978,6 +1989,187 @@ function shiftEntries(plan,start,end){
  }
  return selected;
 }
+const seriesDay=86400000;
+function seriesDate(value){
+ return new Date(value).toISOString().slice(0,10);
+}
+function seriesDates(start,end,frequency,interval){
+ const first=new Date(start+'T00:00:00Z');
+ const last=Date.parse(end);
+ const startTime=first.getTime();
+ if(!Number.isFinite(startTime)||!(last>=startTime)||last-startTime>seriesDay*1830||
+    !Number.isInteger(interval)||interval<1||interval>52||
+    !['daily','weekly','monthly','yearly'].includes(frequency))return [];
+ const dates=[];
+ for(let step=0;step<1831;step++){
+  let date;
+  if(frequency==='daily'||frequency==='weekly'){
+   date=startTime+step*interval*(frequency==='weekly'?7:1)*seriesDay;
+   if(date>last)break;
+  }else{
+   const month=first.getUTCMonth()+step*interval*(frequency==='yearly'?12:1);
+   const monthStart=new Date(Date.UTC(first.getUTCFullYear(),month,1));
+   if(monthStart.getTime()>last)break;
+   const candidate=new Date(Date.UTC(monthStart.getUTCFullYear(),monthStart.getUTCMonth(),first.getUTCDate()));
+   if(candidate.getUTCMonth()!==monthStart.getUTCMonth())continue;
+   date=candidate.getTime();
+   if(date>last)break;
+  }
+  dates.push(seriesDate(date));
+  if(dates.length>400)return [];
+ }
+ return dates;
+}
+// Encode the series and stable order in a valid UUIDv8 without changing calendar tuples.
+function seriesPrefix(id){
+ return /^[\da-f]{8}-[\da-f]{4}-8[\da-f]{3}-[89ab][\da-f]{3}-51e5[\da-f]{8}$/.test(id??'')?id.slice(0,24):null;
+}
+function newSeriesPrefix(){
+ const id=crypto.randomUUID();
+ return id.slice(0,14)+'8'+id.slice(15,24);
+}
+function selectedSeriesIds(entries,selectedId,scope,owner){
+ const prefix=seriesPrefix(selectedId);
+ return new Set(entries.filter(entry=>entry[7]===owner&&prefix&&seriesPrefix(entry[6])===prefix&&
+  (scope==='all'||(scope==='following'?entry[6]>=selectedId:entry[6]===selectedId))).map(entry=>entry[6]));
+}
+function editSeriesEntries(entries,selectedId,scope,owner,fields){
+ const ids=selectedSeriesIds(entries,selectedId,scope,owner);
+ const selected=entries.find(entry=>entry[6]===selectedId&&ids.has(selectedId));
+ if(!selected)return null;
+ if(!fields)return entries.filter(entry=>!ids.has(entry[6]));
+ const delta=Date.parse(fields.date)-Date.parse(selected[3]);
+ const duration=fields.endDate?Date.parse(fields.endDate)-Date.parse(fields.date):0;
+ if(!Number.isFinite(delta)||!Number.isFinite(duration)||duration<0)return null;
+ return entries.map(entry=>{
+  if(!ids.has(entry[6]))return entry;
+  const start=Date.parse(entry[3])+delta;
+  const next=[fields.people,fields.title,fields.type,seriesDate(start),fields.startTime,fields.endTime,entry[6],entry[7],entry[8]];
+  if(duration)next.push(seriesDate(start+duration));
+  return next;
+ });
+}
+function openCalendarSeries(frame){
+ frame.querySelector('[data-calendar-series]')?.remove();
+ const dialog=frame.createElement('dialog');
+ dialog.dataset.calendarSeries='';
+ dialog.setAttribute('aria-labelledby','calendar-series-title');
+ dialog.innerHTML='<header><h2 id="calendar-series-title">Serientermine</h2><form method="dialog"><button>Schließen</button></form></header><form data-series-form><label>Serientermin <select name="occurrence"><option value="">Neue Serie anlegen</option></select></label><div data-series-edit hidden><label>Änderung gilt für <select name="scope"><option value="one">Nur diesen Termin</option><option value="following">Diesen und alle folgenden</option><option value="all">Die ganze Serie</option></select></label></div><label>Titel <input name="title" required maxlength="120"></label><label>Art <input name="type" maxlength="60" placeholder="Termin"></label><fieldset data-series-people><legend>Teilnehmer</legend></fieldset><div class="series-grid"><label>Termin am <input name="date" type="date" required></label><label>Mehrtägig bis <input name="endDate" type="date"></label><label>Von <input name="startTime" type="time"></label><label>Bis <input name="endTime" type="time"></label></div><div class="series-grid" data-series-repeat><label>Wiederholung <select name="frequency"><option value="daily">Täglich</option><option value="weekly" selected>Wöchentlich</option><option value="monthly">Monatlich</option><option value="yearly">Jährlich</option></select></label><label>Intervall <input name="interval" type="number" min="1" max="52" value="1" required></label><label>Letzter Termin spätestens am <input name="until" type="date"></label><small>Ohne Enddatum werden Termine für die nächsten zwölf Monate ab dem Startdatum angelegt. Monatsdaten wie der 31. werden in kürzeren Monaten ausgelassen.</small></div><p role="status" aria-live="polite"></p><div class="row"><button type="submit" value="save">Speichern</button><button type="submit" value="delete" formnovalidate hidden>Auswahl löschen</button></div></form>';
+ const form=dialog.querySelector('[data-series-form]');
+ const fields=form.elements;
+ const status=form.querySelector('[role=status]');
+ const edit=form.querySelector('[data-series-edit]');
+ const repeat=form.querySelector('[data-series-repeat]');
+ const remove=form.querySelector('[value=delete]');
+ const save=form.querySelector('[value=save]');
+ const peopleNames=frame.defaultView.wilkzeitCalendarSearch('', '').names;
+ for(const name of peopleNames){
+  const label=frame.createElement('label');
+  const box=frame.createElement('input');
+  box.type='checkbox';
+  box.name='person';
+  box.value=name;
+  box.checked=name===activeProfileName;
+  label.append(box,name);
+  form.querySelector('[data-series-people]').append(label);
+ }
+ fields.date.value=frame.defaultView.wilkzeitSelectedCalendarDay?.()??seriesDate(Date.now());
+ let entries=[];
+ function syncChoices(values){
+  entries=values;
+  const previous=fields.occurrence.value;
+  fields.occurrence.replaceChildren(new frame.defaultView.Option('Neue Serie anlegen',''));
+  const series=values.filter(entry=>entry[7]===calendarOwner&&seriesPrefix(entry[6]))
+   .sort((a,b)=>a[3].localeCompare(b[3])||String(a[4]).localeCompare(String(b[4])));
+  for(const entry of series){
+   const date=entry[3].split('-').reverse().join('.');
+   fields.occurrence.append(new frame.defaultView.Option(date+' · '+entry[1],entry[6]));
+  }
+  if(series.some(entry=>entry[6]===previous))fields.occurrence.value=previous;
+ }
+ function loadSelection(){
+  const entry=entries.find(item=>item[6]===fields.occurrence.value&&seriesPrefix(item[6]));
+  edit.hidden=remove.hidden=!entry;
+  repeat.hidden=Boolean(entry);
+  fields.scope.value='one';
+  if(entry){
+   fields.title.value=entry[1]??'';
+   fields.type.value=entry[2]??'';
+   fields.date.value=entry[3];
+   fields.endDate.value=entry[9]??'';
+   fields.startTime.value=entry[4]??'';
+   fields.endTime.value=entry[5]??'';
+   for(const box of form.querySelectorAll('[name=person]'))box.checked=entry[0].includes(box.value);
+  }
+  status.textContent='';
+ }
+ fields.occurrence.addEventListener('change',loadSelection);
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();
+  if(save.disabled)return;
+  const deleting=event.submitter?.value==='delete';
+  const selected=fields.occurrence.value;
+  const scope=fields.scope.value;
+  const owner=calendarOwner;
+  const token=accessToken;
+  const values={
+   title:fields.title.value.trim(),type:fields.type.value.trim()||'Termin',
+   date:fields.date.value,endDate:fields.endDate.value,startTime:fields.startTime.value,endTime:fields.endTime.value,
+   people:[...form.querySelectorAll('[name=person]:checked')].map(box=>box.value)
+  };
+  if(!deleting&&(!values.title||!values.people.length||!values.date||values.endDate&&values.endDate<values.date)){
+   status.textContent='Gib einen Titel, mindestens eine Person und einen gültigen Zeitraum ein.';
+   return;
+  }
+  let dates, prefix;
+  if(!selected){
+   if(deleting)return;
+   dates=seriesDates(values.date,fields.until.value||seriesDate(Date.parse(values.date)+364*seriesDay),fields.frequency.value,Number(fields.interval.value));
+   if(dates.length<2){status.textContent='Wähle einen Zeitraum mit 2 bis 400 Terminen innerhalb von fünf Jahren.';return}
+   prefix=newSeriesPrefix();
+  }
+  if(deleting&&!frame.defaultView.confirm('Ausgewählte Serientermine endgültig löschen?'))return;
+  save.disabled=remove.disabled=true;
+  status.textContent='Wird gespeichert …';
+  try{
+   const snapshot=await window.wilkzeitData('section',{p_section:'calendar',p_revision:null,p_payload:null});
+   if(accessToken!==token)return;
+   const old=Array.isArray(snapshot.payload)?snapshot.payload:[];
+   let next;
+   if(selected){
+    const previous=entries.find(entry=>entry[6]===selected);
+    const current=old.find(entry=>entry[6]===selected);
+    if(JSON.stringify(previous)!==JSON.stringify(current)){
+     syncChoices(old);
+     loadSelection();
+     status.textContent='Der Termin wurde inzwischen geändert. Prüfe die Angaben und versuche es erneut.';
+     return;
+    }
+    next=editSeriesEntries(old,selected,scope,owner,deleting?null:values);
+   }else{
+    const duration=values.endDate?Date.parse(values.endDate)-Date.parse(values.date):0;
+    next=[...old,...dates.map((date,index)=>{
+     const id=prefix+'51e5'+index.toString(16).padStart(8,'0');
+     const entry=[values.people,values.title,values.type,date,values.startTime,values.endTime,id,owner,'open'];
+     if(duration)entry.push(seriesDate(Date.parse(date)+duration));
+     return entry;
+    })];
+   }
+   if(!next){status.textContent='Der gewählte Termin ist nicht mehr verfügbar.';return}
+   const result=await window.wilkzeitData('section',{p_section:'calendar',p_revision:snapshot.revision,p_payload:next});
+   if(accessToken!==token)return;
+   if(result.conflict){status.textContent='Der Kalender wurde gerade geändert. Versuche es erneut.';return}
+   dialog.close();
+   calendarReturn=true;
+   familyApp.srcdoc=familyApp.srcdoc;
+  }catch{
+   status.textContent='Die Änderung konnte nicht gespeichert werden.';
+  }finally{save.disabled=remove.disabled=false}
+ });
+ syncChoices(calendarSnapshot?.payload??[]);
+ frame.body.append(dialog);
+ dialog.showModal();
+}
 function installCalendarMenu(frame){
  const heading=frame.querySelector('main h1');
  if(heading?.textContent.trim()!=='Kalender')return;
@@ -1993,7 +2185,7 @@ function installCalendarMenu(frame){
   menu.innerHTML='<summary>Kalendermenü</summary><div data-calendar-actions></div>';
   heading.after(menu);
   const actions=menu.querySelector('[data-calendar-actions]');
-  for(const [label,open] of [['Ferien & Feiertage',()=>openCalendarRegions(frame,state)],['Schichtplan',()=>openCalendarShifts(frame,state)]]){
+  for(const [label,open] of [['Ferien & Feiertage',()=>openCalendarRegions(frame,state)],['Schichtplan',()=>openCalendarShifts(frame,state)],['Serientermine',()=>openCalendarSeries(frame)]]){
    const button=frame.createElement('button');
    button.type='button';
    button.textContent=label;
