@@ -172,6 +172,24 @@ html[data-theme=dark] .item[data-meal-skipped]{border-inline-start:4px dashed #c
 [data-profile-gallery] img{display:block;width:100%;max-height:180px;object-fit:contain}
 
 form#shopping{overflow-anchor:none}
+
+form#shopping[data-shopping-layout]{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:start}
+[data-shopping-primary],[data-shopping-fields]{display:grid;align-items:end;gap:6px;min-width:0}
+[data-shopping-primary]{grid-template-columns:minmax(0,1fr) auto}
+[data-shopping-fields]{grid-template-columns:minmax(0,.8fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr)}
+[data-shopping-fields]>label,[data-shopping-primary]>label{display:grid;gap:3px;min-width:0}
+[data-shopping-fields]>label{font-size:.75rem}
+[data-shopping-primary] input,[data-shopping-fields] :is(input,select),[data-shopping-fields]>select{width:100%;min-width:0;max-width:100%}
+[data-shopping-fields] :is(input,select,summary){min-height:44px;font-size:.81rem;padding-inline:5px}
+[data-shopping-fields] [data-shopping-category-picker]{position:static}
+[data-shopping-fields]{position:relative}
+[data-shopping-fields] [data-shopping-category-picker] div{inset:calc(100% + 4px) 0 auto}
+[data-shopping-actions]{margin-block:8px 12px}
+[data-shopping-actions] summary{width:fit-content;cursor:pointer;padding:7px 10px;border:1px solid var(--control-border,var(--line));border-radius:12px}
+[data-shopping-actions] button{margin:6px 6px 0 0}
+@media(min-width:641px){[data-shopping-fields] :is(input,select,summary){font-size:.9rem;padding-inline:8px}}
+@media(max-width:319px){[data-shopping-fields]{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
 [data-shopping-category-picker]{position:relative;flex:0 0 100%;min-width:0;max-width:100%}
 [data-shopping-category-picker] summary{cursor:pointer;padding:9px 12px;border:1px solid var(--control-border);border-radius:12px;background:var(--control);color:var(--control-ink)}
 [data-shopping-category-picker] summary{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1534,7 +1552,8 @@ function installShoppingCategoryPicker(frame){
  picker.dataset.shoppingCategoryPicker='';
  const summary=frame.createElement('summary');
  const choices=frame.createElement('div');
- summary.textContent='Kategorie: '+select.selectedOptions[0].textContent;
+ summary.textContent=select.selectedOptions[0].textContent;
+ summary.setAttribute('aria-label','Kategorie: '+summary.textContent);
  for(const option of select.options){
   const button=frame.createElement('button');
   button.type='button';
@@ -1542,7 +1561,8 @@ function installShoppingCategoryPicker(frame){
   button.setAttribute('aria-pressed',String(option.selected));
   button.addEventListener('click',()=>{
    select.value=option.value;
-   summary.textContent='Kategorie: '+option.textContent;
+   summary.textContent=option.textContent;
+   summary.setAttribute('aria-label','Kategorie: '+summary.textContent);
    for(const choice of choices.children)choice.setAttribute('aria-pressed',String(choice===button));
    summary.focus({preventScroll:true});
    picker.open=false;
@@ -1554,6 +1574,47 @@ function installShoppingCategoryPicker(frame){
  select.hidden=true;
  select.closest('label').hidden=true;
  select.closest('label').after(picker);
+}
+function installShoppingLayout(frame){
+ const form=frame.querySelector('form#shopping');
+ if(!form)return;
+ const title=form.elements.namedItem('title');
+ const amount=form.elements.namedItem('amount');
+ const unit=form.elements.namedItem('unit');
+ const category=form.querySelector('[data-shopping-category-picker]');
+ const store=[...form.querySelectorAll('select')].find(select=>
+  !select.hidden&&select!==unit&&[...select.options].some(option=>option.textContent.trim()==='Lidl'));
+ const submit=[...form.querySelectorAll('button,input[type=submit]')].find(button=>button.type==='submit'&&/hinzufügen/i.test(button.textContent.trim()||button.value));
+ if(!form.hasAttribute('data-shopping-layout')&&title&&amount&&unit&&category&&store&&submit){
+  const fieldNode=control=>control.closest('label')??control;
+  const primary=frame.createElement('div');
+  primary.dataset.shoppingPrimary='';
+  const details=frame.createElement('div');
+  details.dataset.shoppingFields='';
+  form.prepend(primary,details);
+  primary.append(fieldNode(title),submit);
+  details.append(fieldNode(amount),fieldNode(unit),fieldNode(store),category);
+  form.dataset.shoppingLayout='';
+ }
+ const print=form.parentElement.querySelector('[data-print-shopping]');
+ const cleanup=[...form.parentElement.querySelectorAll('button')].find(button=>
+  /abgehakte/i.test(button.textContent)&&/löschen|entfernen/i.test(button.textContent));
+ if(!print&&!cleanup)return;
+ let menu=form.parentElement.querySelector('[data-shopping-actions]');
+ if(!menu){
+  menu=frame.createElement('details');
+  menu.dataset.shoppingActions='';
+  const summary=frame.createElement('summary');
+  summary.textContent='Listenmenü';
+  menu.append(summary);
+  form.after(menu);
+  menu.addEventListener('click',event=>{if(event.target.closest('button'))menu.open=false});
+ }
+ for(const button of [print,cleanup]){
+  if(!button||button.parentElement===menu)continue;
+  if(button.form===form)button.setAttribute('form',form.id);
+  menu.append(button);
+ }
 }
 function drawOnlineRings(){
  syncProfilePush();
@@ -1568,6 +1629,7 @@ function drawOnlineRings(){
  applyProfileEditAccess(frame);
  installShoppingCategoryPicker(frame);
  installPrintButtons(frame);
+ installShoppingLayout(frame);
  showCalendarDelete(frame);
  decorateGallery(frame);
  showMealStart(frame);
@@ -2512,7 +2574,7 @@ html[data-theme=dark] [data-wilkzeit-top]{background:#302343;color:#f0dbff}
   const mealNote=document.createElement('p');
   mealNote.textContent=mealUpdate;
   const navigationNote=document.createElement('p');
-  navigationNote.textContent='14. Dezember 2026 · Neue Handy-Navigation mit Mehr-Menü. Auf der Startseite stehen laufende Termine und das für heute geplante Essen. Der Familienbereich nutzt die volle Displayhöhe und hat auf Handys schmalere Seitenränder. Beim Reiterwechsel beginnt die neue Ansicht oben.';
+  navigationNote.textContent='14. Dezember 2026 · Neue Handy-Navigation mit Mehr-Menü. Auf der Startseite stehen laufende Termine und das für heute geplante Essen. Der Familienbereich nutzt die volle Displayhöhe und hat auf Handys schmalere Seitenränder. Beim Reiterwechsel beginnt die neue Ansicht oben. In der Einkaufsliste steht die Artikeleingabe oben. Druck und Aufräumen sind im Listenmenü.';
   details.append(summary,navigationNote,mealNote,body);
   update.after(details);
  }
