@@ -197,6 +197,31 @@ dialog[data-calendar-search]{width:min(610px,calc(100% - 16px));max-height:calc(
 [data-calendar-search-results] li{display:grid;gap:3px;padding:8px 10px;border:1px solid var(--control-border,var(--line));border-radius:12px;overflow-wrap:anywhere}
 [data-calendar-search-results] li span{font-size:.875rem;color:var(--muted)}
 
+
+[data-calendar-menu]{margin:0 0 10px}
+[data-calendar-menu]>summary,[data-calendar-layers-list]>summary{cursor:pointer;padding:9px 12px;border:1px solid var(--control-border,var(--line));border-radius:12px;width:fit-content}
+[data-calendar-actions]{display:flex;flex-wrap:wrap;gap:6px;margin-block:8px}
+[data-calendar-actions] [data-open-calendar-search]{margin:0}
+[data-calendar-menu] [data-calendar-delete]{margin-top:8px}
+[data-calendar-layers-list]{margin-block-end:12px}
+[data-calendar-layers-list] ul{padding-inline-start:24px}
+[data-layer-kind=school]::marker{color:#4f9bdc}
+[data-layer-kind=public]::marker{color:#e48a39}
+[data-layer-kind=shift]::marker{color:#a46be1}
+[data-calendar-layers]{box-shadow:inset 0 -3px #a46be1}
+[data-calendar-layers~=school]{box-shadow:inset 0 -3px #4f9bdc}
+[data-calendar-layers~=public]{box-shadow:inset 0 -3px #e48a39}
+[data-calendar-layers~=school][data-calendar-layers~=public]{box-shadow:inset 0 -3px #e48a39,inset 0 -6px #4f9bdc}
+:is([data-calendar-regions],[data-calendar-shifts]){width:min(600px,calc(100% - 16px));max-height:calc(100dvh - 16px);overflow:auto}
+.calendar-region-grid{display:grid;grid-template-columns:minmax(0,1fr) repeat(2,auto);align-items:center;gap:8px;margin-block:12px}
+.calendar-region-grid input{justify-self:center;width:22px;height:22px}
+[data-shift-rows] fieldset{border:1px solid var(--control-border,var(--line));border-radius:12px;margin:8px 0;padding:8px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+[data-shift-rows] fieldset label{display:grid;gap:3px}
+[data-shift-rows] fieldset input{width:100%;min-width:0}
+[data-shift-rows] fieldset label:first-child,.calendar-shift-days{grid-column:1/-1}
+.calendar-shift-days{display:flex;flex-wrap:wrap;gap:8px}
+.calendar-shift-days label{justify-items:center}
+
 form#shopping{overflow-anchor:none}
 
 form#shopping[data-shopping-layout]{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:start}
@@ -703,6 +728,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ 'Im Kalendermenü findest du die Terminsuche, regionale Ferien und Feiertage sowie den wiederkehrenden Schichtplan. Mehrere Bundesländer lassen sich gleichzeitig anzeigen.',
  'Termine lassen sich nach Suchbegriff und Person filtern. Die Treffer sind in anstehende, laufende und vergangene Termine gegliedert.',
  '„Im Laden“ zeigt die Einkaufsliste nach Geschäft und Kategorie. Ganze Zeilen sind antippbar, abgehakte Artikel stehen unter „Erledigt“ und der letzte Schritt lässt sich rückgängig machen.',
  'Das Handymenü bündelt Speiseplan, To-do, Galerie und Finanzen unter „Mehr“. Die Galerie liegt neben Finanzen. Ein Punkt weist auf neue Inhalte hin.',
@@ -1899,6 +1925,238 @@ function installCalendarSearch(frame){
  }
  state.refresh();
 }
+const calendarRegions=Object.entries({
+ BW:'Baden-Württemberg',BY:'Bayern',BE:'Berlin',BB:'Brandenburg',HB:'Bremen',HH:'Hamburg',
+ HE:'Hessen',MV:'Mecklenburg-Vorpommern',NI:'Niedersachsen',NW:'Nordrhein-Westfalen',
+ RP:'Rheinland-Pfalz',SL:'Saarland',SN:'Sachsen',ST:'Sachsen-Anhalt',SH:'Schleswig-Holstein',TH:'Thüringen'
+});
+const calendarMenus=new WeakMap();
+let regionalCalendarData, regionalCalendarPending;
+function calendarSettingsKey(){
+ return 'wilkzeit.calendarSettings.'+activeProfileName;
+}
+function readCalendarSettings(){
+ try{return JSON.parse(localStorage.getItem(calendarSettingsKey()))??{}}catch{return {}}
+}
+function saveCalendarSettings(settings){
+ try{localStorage.setItem(calendarSettingsKey(),JSON.stringify(settings));return true}catch{return false}
+}
+function regionalEntries(data,settings,start,end){
+ const entries=[];
+ for(const [kind,selected] of Object.entries({school:settings.school,public:settings.public})){
+  if(!selected?.length)continue;
+  for(const [from,to,title,codes] of data?.[kind]??[]){
+   if(from>end||to<start)continue;
+   const regions=codes.length?selected.filter(code=>codes.includes(code)):selected;
+   if(!regions.length)continue;
+   const detail=title==='Mariä Himmelfahrt'&&regions.includes('BY')?' (in Bayern je nach Gemeinde)':'';
+   entries.push({kind,from,to,title:title+detail,regions});
+  }
+ }
+ return entries;
+}
+const calendarShiftDefaults=[
+ {name:'Nacht',start:'22:00',end:'06:00',days:[0,1,2,3,4]},
+ {name:'Spät',start:'14:00',end:'22:00',days:[1,2,3,4,5]},
+ {name:'Früh',start:'06:00',end:'14:00',days:[1,2,3,4,5]}
+];
+function shiftEntries(plan,start,end){
+ if(!plan?.anchor||!plan.rows?.length)return [];
+ const dateKey=date=>new Date(date).toISOString().slice(0,10);
+ const anchor=Date.parse(plan.anchor);
+ const day=86400000;
+ const selected=[];
+ for(let time=Math.max(anchor,Date.parse(start)-day);time<=Date.parse(end);time+=day){
+  const offset=Math.floor((time-anchor)/day);
+  const row=plan.rows[Math.floor(offset/7)%plan.rows.length];
+  if(!row.days.includes(new Date(time).getUTCDay()))continue;
+  const from=dateKey(time);
+  const overnight=row.end<=row.start;
+  const to=overnight?dateKey(time+day):from;
+  if(to<start)continue;
+  selected.push({kind:'shift',from,to,title:row.name,regions:[],time:row.start+'–'+row.end+(overnight?' (+1 Tag)':'')});
+ }
+ return selected;
+}
+function installCalendarMenu(frame){
+ const heading=frame.querySelector('main h1');
+ if(heading?.textContent.trim()!=='Kalender')return;
+ let state=calendarMenus.get(frame);
+ if(!state){
+  state={settings:readCalendarSettings()};
+  calendarMenus.set(frame,state);
+ }
+ let menu=heading.parentElement.querySelector('[data-calendar-menu]');
+ if(!menu){
+  menu=frame.createElement('details');
+  menu.dataset.calendarMenu='';
+  menu.innerHTML='<summary>Kalendermenü</summary><div data-calendar-actions></div>';
+  heading.after(menu);
+  const actions=menu.querySelector('[data-calendar-actions]');
+  for(const [label,open] of [['Ferien & Feiertage',()=>openCalendarRegions(frame,state)],['Schichtplan',()=>openCalendarShifts(frame,state)]]){
+   const button=frame.createElement('button');
+   button.type='button';
+   button.textContent=label;
+   button.addEventListener('click',()=>{menu.open=false;open()});
+   actions.append(button);
+  }
+ }
+ const actions=menu.querySelector('[data-calendar-actions]');
+ const search=heading.parentElement.querySelector('[data-open-calendar-search]');
+ if(search&&search.parentElement!==actions)actions.prepend(search);
+ const deletion=heading.parentElement.querySelector('[data-calendar-delete]');
+ if(deletion&&deletion.parentElement!==menu)menu.append(deletion);
+ refreshCalendarOverlays(frame,state);
+}
+function openCalendarRegions(frame,state){
+ let dialog=frame.querySelector('[data-calendar-regions]');
+ if(!dialog){
+  dialog=frame.createElement('dialog');
+  dialog.dataset.calendarRegions='';
+  dialog.innerHTML='<h2>Ferien & Feiertage</h2><form method="dialog"><div class="calendar-region-grid"><strong>Bundesland</strong><strong>Ferien</strong><strong>Feiertage</strong></div><p data-calendar-save-status role="status"></p><div class="row"><button value="save">Anwenden</button><button value="cancel" formnovalidate>Schließen</button></div><p><small><a href="https://www.openholidaysapi.org/de/sources-europe/" target="_blank" rel="noopener">Daten: OpenHolidays API</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL</a>. Angezeigt werden landesweite Termine und gekennzeichnete Ausnahmen.</small></p></form>';
+  const grid=dialog.querySelector('.calendar-region-grid');
+  for(const [code,name] of calendarRegions){
+   const text=frame.createElement('span');
+   text.textContent=name;
+   grid.append(text);
+   for(const [kind,caption] of [['school','Schulferien'],['public','Feiertage']]){
+    const checkbox=frame.createElement('input');
+    checkbox.type='checkbox';
+    checkbox.name=kind;
+    checkbox.value=code;
+    checkbox.setAttribute('aria-label',caption+' '+name);
+    grid.append(checkbox);
+   }
+  }
+  dialog.querySelector('form').addEventListener('submit',event=>{
+   if(event.submitter?.value!=='save')return;
+   const values=new frame.defaultView.FormData(event.currentTarget);
+   const next={...state.settings,school:values.getAll('school'),public:values.getAll('public')};
+   if(!saveCalendarSettings(next)){
+    event.preventDefault();
+    dialog.querySelector('[data-calendar-save-status]').textContent='Die Auswahl konnte auf diesem Gerät nicht gespeichert werden.';
+    return;
+   }
+   state.settings=next;
+   refreshCalendarOverlays(frame,state);
+  });
+  frame.body.append(dialog);
+ }
+ for(const input of dialog.querySelectorAll('input'))input.checked=state.settings[input.name]?.includes(input.value)??false;
+ dialog.querySelector('[data-calendar-save-status]').textContent='';
+ dialog.showModal();
+}
+function openCalendarShifts(frame,state){
+ const existing=frame.querySelector('[data-calendar-shifts]');
+ existing?.remove();
+ const dialog=frame.createElement('dialog');
+ dialog.dataset.calendarShifts='';
+ dialog.innerHTML='<h2>Schichtplan</h2><form method="dialog"><p>Jede Zeile steht für eine Woche. Nach der letzten Woche beginnt der Rhythmus wieder von vorn. Die Einstellung wird auf diesem Gerät gespeichert.</p><label>Sonntag der ersten Schichtwoche <input type="date" name="anchor" required></label><div data-shift-rows></div><button type="button" data-add-shift>Woche hinzufügen</button><p role="status"></p><div class="row"><button value="save">Speichern</button><button value="remove" formnovalidate>Ausblenden</button><button value="cancel" formnovalidate>Schließen</button></div></form>';
+ const form=dialog.querySelector('form');
+ const rows=form.querySelector('[data-shift-rows]');
+ const anchor=form.elements.anchor;
+ const status=form.querySelector('[role="status"]');
+ anchor.value=state.settings.shift?.anchor??'';
+ function addRow(row){
+  const fieldset=frame.createElement('fieldset');
+  fieldset.innerHTML='<label>Schicht <input name="name" required maxlength="45"></label><label>Von <input name="start" type="time" required></label><label>Bis <input name="end" type="time" required></label><div class="calendar-shift-days"></div><button type="button">Woche entfernen</button>';
+  for(const field of fieldset.querySelectorAll('input'))field.value=row[field.name];
+  const days=fieldset.querySelector('.calendar-shift-days');
+  for(const [number,day] of ['So','Mo','Di','Mi','Do','Fr','Sa'].entries()){
+   const label=frame.createElement('label');
+   const checkbox=frame.createElement('input');
+   checkbox.type='checkbox';
+   checkbox.value=number;
+   checkbox.checked=row.days.includes(number);
+   label.append(checkbox,day);
+   days.append(label);
+  }
+  fieldset.querySelector('button').addEventListener('click',()=>fieldset.remove());
+  rows.append(fieldset);
+ }
+ const initial=state.settings.shift?.rows??calendarShiftDefaults;
+ initial.forEach(addRow);
+ form.querySelector('[data-add-shift]').addEventListener('click',()=>addRow({name:'',start:'06:00',end:'14:00',days:[1,2,3,4,5]}));
+ form.addEventListener('submit',event=>{
+  const action=event.submitter?.value;
+  if(action==='cancel')return;
+  const next={...state.settings};
+  if(action==='remove') delete next.shift;
+  else{
+   const schedule=[...rows.children].map(row=>({
+    name:row.querySelector('[name=name]').value.trim(),start:row.querySelector('[name=start]').value,
+    end:row.querySelector('[name=end]').value,days:[...row.querySelectorAll('input:checked')].map(input=>Number(input.value))
+   }));
+   if(!schedule.length||schedule.some(row=>!row.name||row.start===row.end)||new Date(anchor.value).getUTCDay()!==0){
+    event.preventDefault();
+    status.textContent='Wähle einen Sonntag, mindestens eine Woche und unterschiedliche Start- und Endzeiten.';
+    return;
+   }
+   next.shift={anchor:anchor.value,rows:schedule};
+  }
+  if(!saveCalendarSettings(next)){event.preventDefault();status.textContent='Der Schichtplan konnte nicht gespeichert werden.';return}
+  state.settings=next;
+  refreshCalendarOverlays(frame,state);
+ });
+ frame.body.append(dialog);
+ dialog.showModal();
+}
+function refreshCalendarOverlays(frame,state){
+ const main=frame.querySelector('main');
+ const menu=main?.querySelector('[data-calendar-menu]');
+ if(!menu)return;
+ const cells=[...main.querySelectorAll('[data-day]')].filter(cell=>/^\d{4}-\d{2}-\d{2}$/.test(cell.dataset.day));
+ const selected=frame.defaultView.wilkzeitSelectedCalendarDay?.();
+ const dates=cells.map(cell=>cell.dataset.day).sort();
+ const start=dates[0]??selected;
+ const end=dates.at(-1)??selected;
+ if(!start||!end)return;
+ const settings=state.settings;
+ const needsData=settings.school?.length||settings.public?.length;
+ if(needsData&&!regionalCalendarData&&!regionalCalendarPending){
+  regionalCalendarPending=fetch('./wilkzeit-regionen.json').then(response=>{
+   if(!response.ok)throw new Error('Daten nicht verfügbar');
+   return response.json();
+  }).then(data=>{
+   regionalCalendarData=data;
+   refreshCalendarOverlays(frame,state);
+  }).catch(()=>{
+   regionalCalendarData={failed:true};
+   refreshCalendarOverlays(frame,state);
+  });
+ }
+ const entries=[...regionalEntries(regionalCalendarData,settings,start,end),...shiftEntries(settings.shift,start,end)]
+  .sort((a,b)=>a.from.localeCompare(b.from)||a.title.localeCompare(b.title,'de'));
+ for(const cell of cells){
+  const date=cell.dataset.day;
+  const types=[...new Set(entries.filter(entry=>entry.from<=date&&date<=entry.to).map(entry=>entry.kind))].join(' ');
+  if(types&&cell.dataset.calendarLayers!==types)cell.dataset.calendarLayers=types;
+  else if(!types&&cell.hasAttribute('data-calendar-layers'))cell.removeAttribute('data-calendar-layers');
+ }
+ let panel=main.querySelector('[data-calendar-layers-list]');
+ const notice=needsData&&(regionalCalendarData?.failed?'Regionale Kalenderdaten konnten nicht geladen werden.':!regionalCalendarData?'Regionale Kalenderdaten werden geladen …':start<'2025-01-01'||end>'2029-12-31'?'Regionale Daten liegen für 2025 bis 2029 vor.':'');
+ if(!entries.length&&!notice){panel?.remove();return}
+ if(!panel){
+  panel=frame.createElement('details');
+  panel.dataset.calendarLayersList='';
+  panel.innerHTML='<summary></summary><ul></ul>';
+  if(!cells.length)panel.open=true;
+  menu.after(panel);
+ }
+ const signature=JSON.stringify([notice,entries]);
+ if(panel.dataset.signature===signature)return;
+ panel.dataset.signature=signature;
+ panel.querySelector('summary').textContent=notice||'Ferien, Feiertage & Schichten ('+entries.length+')';
+ const list=panel.querySelector('ul');
+ const format=date=>date.split('-').reverse().join('.');
+ list.replaceChildren(...entries.map(entry=>{
+  const item=frame.createElement('li');
+  item.dataset.layerKind=entry.kind;
+  const period=format(entry.from)+(entry.to!==entry.from&&!entry.time?' – '+format(entry.to):'');
+  item.textContent=[period,entry.title,entry.regions.join(', '),entry.time].filter(Boolean).join(' · ');
+  return item;
+ }));
+}
 function drawOnlineRings(){
  syncProfilePush();
  for(const row of document.querySelectorAll('#family-list [data-member-name]')){
@@ -1917,6 +2175,7 @@ function drawOnlineRings(){
  installFamilyPatchnotes(frame);
  showCalendarDelete(frame);
  installCalendarSearch(frame);
+ installCalendarMenu(frame);
  decorateGallery(frame);
  showMealStart(frame);
  installChatScrolling(frame);
@@ -2296,7 +2555,7 @@ async function openFamilySession(token,deadline,expiresAt,keep=null){
    .replace("const html=`<div class=\"nav-primary\">${tabs.slice(0,4).join('')}</div><div class=\"nav-secondary\">${tabs.slice(4).join('')}</div>`;\n if(nav.innerHTML!==html)nav.innerHTML=html;", "const html=`${tabs[0]}${tabs[1]}${tabs[2]}${tabs[5].replace('>Einkaufsliste','>Einkauf')}<details class=\"wilkzeit-more\"><summary>Mehr</summary><div class=\"wilkzeit-more-panel\">${tabs[4]}${tabs[3]}${tabs[6]}</div></details>`;\n nav.classList.add('wilkzeit-navigation');\n const copy=nav.cloneNode(true);\n copy.querySelector('[data-gallery-shortcut]')?.remove();\n copy.querySelector('.wilkzeit-more')?.removeAttribute('open');\n const template=document.createElement('template');\n template.innerHTML=html;\n if(copy.innerHTML!==template.innerHTML){\n  const wasOpen=nav.querySelector('.wilkzeit-more')?.open;\n  nav.replaceChildren(template.content);\n  nav.querySelector('.wilkzeit-more').open=Boolean(wasOpen);\n }\n nav.onclick=event=>{\n  if(event.target.closest('button'))nav.querySelector('.wilkzeit-more').open=false;\n };")
    .replaceAll(shoppingFocusGuard,shoppingFocusGuard+'&&'+shoppingDraftGuard).replace(/\bconst(\s+mealAnchor\s*=)/,'let$1')
    .replace(/function mealPlan\(\)\s*\{[\s\S]*?(?=const recipeDialog)/,part=>part.replaceAll('weekdays[day]','wilkzeitMealWeekday(day)'))
-   .replace(/<\/body>/i,()=>'<script>'+upcomingScript+mealStartScript+calendarSearchScript+'</scr'+'ipt></body>');
+   .replace(/<\/body>/i,()=>'<script>'+upcomingScript+mealStartScript+calendarSearchScript+"\nwindow.wilkzeitSelectedCalendarDay=()=>selected;"+'</scr'+'ipt></body>');
   const familyTheme=document.querySelector('#wilkzeit-family-theme').textContent;
   familyApp.srcdoc=familyHtml.replace(/<\/head>/i,()=>'<style>'+familyTheme+'</style></head>').replace(/\bprofile\s*=\s*(['"])Patrick\1/,()=> 'profile='+JSON.stringify(own.display_name));
   syncPresence();
