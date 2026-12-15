@@ -212,7 +212,7 @@ dialog[data-calendar-search]{width:min(610px,calc(100% - 16px));max-height:calc(
 [data-layer-kind=school]::marker{color:#4f9bdc}
 [data-layer-kind=public]::marker{color:#e48a39}
 [data-layer-kind=shift]::marker{color:var(--shift-color,#a46be1)}
-[data-calendar-layers~=shift]{position:relative}
+[data-calendar-layers]{position:relative}
 [data-day-shift-colors]{position:absolute;inset:0;border-radius:inherit;pointer-events:none}
 [data-calendar-legend]{margin:8px 0 12px}
 [data-calendar-legend]>summary{cursor:pointer;width:fit-content}
@@ -221,12 +221,6 @@ dialog[data-calendar-search]{width:min(610px,calc(100% - 16px));max-height:calc(
 [data-calendar-legend] i{width:24px;height:13px;border-radius:6px;flex:none;box-shadow:inset 0 -3px var(--legend-color)}
 [data-calendar-legend] [data-legend-today] i{box-shadow:inset 0 0 0 2px var(--legend-color)}
 [data-shift-rows] input[type=color]{height:38px;cursor:pointer}
-[data-calendar-layers~=school]{box-shadow:inset 0 -3px #4f9bdc}
-[data-calendar-layers~=public]{box-shadow:inset 0 -3px #e48a39}
-[data-calendar-layers~=school][data-calendar-layers~=public]{box-shadow:inset 0 -3px #e48a39,inset 0 -6px #4f9bdc}
-[data-calendar-layers~=shift][data-calendar-layers~=school]{box-shadow:inset 0 3px #4f9bdc}
-[data-calendar-layers~=shift][data-calendar-layers~=public]{box-shadow:inset 0 3px #e48a39}
-[data-calendar-layers~=shift][data-calendar-layers~=school][data-calendar-layers~=public]{box-shadow:inset 0 3px #e48a39,inset 0 6px #4f9bdc}
 .item:has(>[data-series-color-mark]){position:relative}
 [data-series-color-mark]{position:absolute;inset:5px auto 5px 3px;width:4px;border-radius:4px;pointer-events:none;background:var(--series-color)}
 [data-series-form] input[type=color]{height:38px;cursor:pointer}
@@ -757,7 +751,7 @@ const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
  'Kalendermenü neu geordnet. Ferien & Feiertage stehen neben dem Schichtplan. Die Farblegende steht darunter.',
- 'Eigene Serientermine können farblich markiert werden. Schichten stehen auch an Ferien- und Feiertagen am unteren Rand.',
+ 'Eigene Serientermine können farblich markiert werden. Die Halbränder stehen gemeinsam unten: Schicht, Schulferien, Feiertag.',
  'Jede Schicht hat eine frei wählbare Farbe. Die Farbe erscheint als Halbrand am Kalendertag und in der Liste der Schichten. Die Legende im Kalendermenü erklärt die Farben.',
  'Serientermine lassen sich täglich, wöchentlich, monatlich oder jährlich wiederholen. Änderungen und Löschungen können einen Termin, alle folgenden oder die ganze Serie betreffen.',
  'Im Kalendermenü findest du die Terminsuche, regionale Ferien und Feiertage sowie den wiederkehrenden Schichtplan. Mehrere Bundesländer lassen sich gleichzeitig anzeigen.',
@@ -2391,7 +2385,7 @@ function refreshCalendarLegend(frame,menu,settings){
   return item;
  }));
 }
-function calendarShiftShadow(colors){
+function calendarLayerShadow(colors){
  return colors.map((color,index)=>'inset 0 '+(-(index+1)*3)+'px '+color).join(',');
 }
 function refreshCalendarOverlays(frame,state){
@@ -2425,7 +2419,11 @@ function refreshCalendarOverlays(frame,state){
   const date=cell.dataset.day;
   const dayEntries=entries.filter(entry=>entry.from<=date&&date<=entry.to);
   const types=[...new Set(dayEntries.map(entry=>entry.kind))].join(' ');
-  const colors=[...new Set(dayEntries.filter(entry=>entry.kind==='shift').map(entry=>entry.color))];
+  const colors=[
+   ...new Set(dayEntries.filter(entry=>entry.kind==='shift').map(entry=>entry.color)),
+   ...(dayEntries.some(entry=>entry.kind==='school')?['#4f9bdc']:[]),
+   ...(dayEntries.some(entry=>entry.kind==='public')?['#e48a39']:[])
+  ];
   let marker=cell.querySelector('[data-day-shift-colors]');
   if(!colors.length)marker?.remove();
   else{
@@ -2437,7 +2435,7 @@ function refreshCalendarOverlays(frame,state){
    }
    if(marker.dataset.dayShiftColors!==colorKey){
     marker.dataset.dayShiftColors=colorKey;
-    marker.style.boxShadow=calendarShiftShadow(colors);
+    marker.style.boxShadow=calendarLayerShadow(colors);
    }
   }
   if(types&&cell.dataset.calendarLayers!==types)cell.dataset.calendarLayers=types;
