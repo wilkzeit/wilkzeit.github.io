@@ -194,8 +194,6 @@ dialog[data-calendar-search]{width:min(610px,calc(100% - 16px));max-height:calc(
 [data-calendar-search]>label{display:grid;gap:4px;margin-bottom:8px}
 [data-calendar-search]>label :is(input,select){width:100%;min-width:0}
 [data-calendar-search-results] ul{list-style:none;padding:0;display:grid;gap:6px}
-[data-calendar-search-results] li{display:grid;gap:3px;padding:8px 10px;border:1px solid var(--control-border,var(--line));border-radius:12px;overflow-wrap:anywhere}
-[data-calendar-search-results] li span{font-size:.875rem;color:var(--muted)}
 
 
 [data-calendar-menu]{margin:0 0 10px}
@@ -285,12 +283,16 @@ main .upcoming.card{background:none;border:0;box-shadow:none;padding:0;margin-to
 html[data-theme=dark] main .upcoming.card{background:none}
 main .upcoming .heading{display:grid;gap:9px;margin-block:0 9px}
 main .upcoming .heading :is(h1,h2,h3){margin:0;margin-inline-start:10px}
-main .upcoming .home-event{display:grid;grid-template-columns:minmax(62px,22%) minmax(0,1fr) 25px;align-items:center;gap:9px;width:100%;min-height:86px;padding:8px;margin-block:8px;border:0;border-radius:16px;text-align:left;background:#f4ebff;color:#211634;box-shadow:0 5px 12px #2919411c;--event-color:#764abf}
-main .upcoming [data-home-event-accent="1"]{background:#fff5da;--event-color:#a95d04}
-main .upcoming [data-home-event-accent="2"]{background:#e8f4ef;--event-color:#207456}
-html[data-theme=dark] main .upcoming .home-event{background:#382b49;color:var(--ink)}
-html[data-theme=dark] main .upcoming [data-home-event-accent="1"]{background:#41321e}
-html[data-theme=dark] main .upcoming [data-home-event-accent="2"]{background:#223c33}
+.home-event{display:grid;grid-template-columns:minmax(62px,22%) minmax(0,1fr) 25px;align-items:center;gap:9px;width:100%;min-height:86px;padding:8px;margin-block:8px;border:0;border-radius:16px;text-align:left;background:#f4ebff;color:#211634;box-shadow:0 5px 12px #2919411c;--event-color:#764abf}
+.home-event[data-home-event-accent="1"]{background:#fff5da;--event-color:#a95d04}
+.home-event[data-home-event-accent="2"]{background:#e8f4ef;--event-color:#207456}
+html[data-theme=dark] .home-event{background:#382b49;color:var(--ink)}
+html[data-theme=dark] .home-event[data-home-event-accent="1"]{background:#41321e}
+html[data-theme=dark] .home-event[data-home-event-accent="2"]{background:#223c33}
+.home-event.event-list-card{grid-template-columns:minmax(62px,22%) minmax(0,1fr);box-sizing:border-box}
+.event-list-card>.home-event-content{min-width:0}
+.event-list-card>.home-event-content>.item{background:none;box-shadow:none;margin:0;min-width:0}
+.event-list-card .home-event-date{overflow-wrap:anywhere}
 .home-event-date{display:grid;align-content:center;gap:4px;min-height:64px;padding:5px;border-radius:11px;background:var(--event-color);color:#fff}
 .home-event-date strong{font-size:clamp(12px,3.8vw,20px)}
 .home-event-date span{font-size:clamp(9px,2.7vw,13px)}
@@ -823,6 +825,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ 'Termine in Kalender, Profil und Suche verwenden das Kartendesign der Startseite.',
  'Der Wilkzeit-Schriftzug auf der Startseite ist etwas größer.',
  'Auf der Startseite steht die Begrüßung näher am Wilkzeit-Logo.',
  'Der zusätzliche Button „Kalender öffnen“ unter „Als Nächstes“ entfällt.',
@@ -2026,16 +2029,27 @@ function installCalendarSearch(frame){
     const list=frame.createElement('ul');
     for(const entry of entries){
      const item=frame.createElement('li');
+     item.className='home-event event-list-card';
+     item.dataset.homeEventAccent=String(Number(entry.start.slice(-2))%3);
+     item.insertAdjacentHTML('beforeend',frame.defaultView.wilkzeitEventDateCard(entry.start));
+     const content=frame.createElement('div');
+     content.className='home-event-content';
      const name=frame.createElement('strong');
      name.textContent=entry.title;
      const detail=frame.createElement('span');
-     detail.textContent=[entry.schedule,entry.type,entry.status,...entry.names].filter(Boolean).join(' · ');
-     item.append(name,detail);
+     detail.className='home-event-time';
+     detail.textContent=[entry.schedule,entry.type,entry.status].filter(Boolean).join(' · ');
+     const people=frame.createElement('span');
+     people.className='home-event-people';
+     people.innerHTML=frame.defaultView.wilkzeitEventPeople(entry.names);
+     content.append(name,detail,people);
+     item.append(content);
      list.append(item);
     }
     output.append(title,list);
    }
    results.replaceChildren(output);
+   drawUpcomingProfilePhotos(frame);
   }
   input.addEventListener('input',refresh);
   select.addEventListener('change',refresh);
@@ -3317,7 +3331,7 @@ async function openFamilySession(token,deadline,expiresAt,keep=null){
   loadProfileTheme();
   calendarOwner=own.slug;
   editableProfiles=new Set(allowedProfiles);
-  const upcomingScript="const wilkzeitCalendarClock=new Intl.DateTimeFormat('de-DE',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});\nwindow.wilkzeitUpdateUpcoming=function(){\n const card=document.querySelector('main .upcoming');\n const heading=card?.querySelector(':scope > .heading');\n if(!heading||typeof events==='undefined'||typeof eventRow!=='function')return;\n const clock=Object.fromEntries(wilkzeitCalendarClock.formatToParts(new Date()).map(({type,value})=>[type,value]));\n const today=clock.year+'-'+clock.month+'-'+clock.day;\n const now=clock.hour+':'+clock.minute;\n const time=value=>typeof value==='string'&&/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(value)?value:'';\n const upcoming=events.filter(entry=>{\n  if(entry[8]==='cancelled'||entry[8]==='done'||typeof entry[3]!=='string')return false;\n  const last=typeof entry[9]==='string'&&entry[9]>=entry[3]?entry[9]:entry[3];\n  if(last<today)return false;\n  if(last>today)return true;\n  const start=time(entry[4]);\n  const end=time(entry[5]);\n  const expiry=end&&(last!==entry[3]||end>=start)?end:last===entry[3]?start:'';\n  return !expiry||expiry>now;\n }).sort((a,b)=>a[3].localeCompare(b[3])||time(a[4]).localeCompare(time(b[4]))).slice(0,3);\n const key=JSON.stringify(upcoming);\n if(card.dataset.upcomingEntries===key)return;\n const output=document.createElement('template');\n const shortDate=new Intl.DateTimeFormat('de-DE',{day:'numeric',month:'short',timeZone:'UTC'});\n const weekday=new Intl.DateTimeFormat('de-DE',{weekday:'long',timeZone:'UTC'});\n output.innerHTML=upcoming.map((entry,index)=>{\n  const rawDate=entry[3]<today?today:entry[3];\n  const date=new Date(rawDate+'T12:00:00Z');\n  const start=time(entry[4]),end=time(entry[5]);\n  const when=entry[9]>entry[3]?'Bis '+shortDate.format(new Date(entry[9]+'T12:00:00Z')):start&&end?start+'–'+end:start||end||'Ganztägig';\n  const people=participants(entry[0]).map(person=>'<span data-home-event-person=\"'+escapeHtml(person)+'\">'+escapeHtml(person)+'</span>').join('');\n  return '<button type=\"button\" class=\"home-event\" data-home-event-date=\"'+rawDate+'\" data-home-event-accent=\"'+index+'\"><span class=\"home-event-date\"><strong>'+shortDate.format(date)+'</strong><span>'+weekday.format(date)+'</span></span><span class=\"home-event-content\"><strong>'+escapeHtml(entry[1])+'</strong><span class=\"home-event-time\">'+escapeHtml(when)+'</span><span class=\"home-event-people\">'+people+'</span></span><span class=\"home-event-arrow\" aria-hidden=\"true\">›</span></button>';\n }).join('')||'<p>Keine Termine geplant.</p>';\n heading.querySelector('button,a')?.remove();\n card.dataset.upcomingEntries=key;\n card.replaceChildren(heading,output.content);\n};\ndocument.addEventListener('click',event=>{\n const button=event.target.closest('[data-home-event-date]');\n if(!button)return;\n document.querySelector('nav [data-page=\"Kalender\"]')?.click();\n selected=button.dataset.homeEventDate;\n const dayView=[...document.querySelectorAll('main button')].find(item=>item.textContent.trim()==='Tag');\n if(dayView)dayView.click();\n else render();\n});\n";
+  const upcomingScript="window.wilkzeitEventDateCard=wilkzeitEventDateCard;\nwindow.wilkzeitEventPeople=wilkzeitEventPeople;\nconst wilkzeitShortDate=new Intl.DateTimeFormat('de-DE',{day:'numeric',month:'short',timeZone:'UTC'});\nconst wilkzeitCalendarClock=new Intl.DateTimeFormat('de-DE',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});\nwindow.wilkzeitUpdateUpcoming=function(){\n const card=document.querySelector('main .upcoming');\n const heading=card?.querySelector(':scope > .heading');\n if(!heading||typeof events==='undefined'||typeof eventRow!=='function')return;\n const clock=Object.fromEntries(wilkzeitCalendarClock.formatToParts(new Date()).map(({type,value})=>[type,value]));\n const today=clock.year+'-'+clock.month+'-'+clock.day;\n const now=clock.hour+':'+clock.minute;\n const time=value=>typeof value==='string'&&/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(value)?value:'';\n const upcoming=events.filter(entry=>{\n  if(entry[8]==='cancelled'||entry[8]==='done'||typeof entry[3]!=='string')return false;\n  const last=typeof entry[9]==='string'&&entry[9]>=entry[3]?entry[9]:entry[3];\n  if(last<today)return false;\n  if(last>today)return true;\n  const start=time(entry[4]);\n  const end=time(entry[5]);\n  const expiry=end&&(last!==entry[3]||end>=start)?end:last===entry[3]?start:'';\n  return !expiry||expiry>now;\n }).sort((a,b)=>a[3].localeCompare(b[3])||time(a[4]).localeCompare(time(b[4]))).slice(0,3);\n const key=JSON.stringify(upcoming);\n if(card.dataset.upcomingEntries===key)return;\n const output=document.createElement('template');\n output.innerHTML=upcoming.map((entry,index)=>{\n  const rawDate=entry[3]<today?today:entry[3];\n  const start=time(entry[4]),end=time(entry[5]);\n  const when=entry[9]>entry[3]?'Bis '+wilkzeitShortDate.format(new Date(entry[9]+'T12:00:00Z')):start&&end?start+'–'+end:start||end||'Ganztägig';\n  const people=wilkzeitEventPeople(participants(entry[0]));\n  return '<button type=\"button\" class=\"home-event\" data-home-event-date=\"'+rawDate+'\" data-home-event-accent=\"'+index+'\">'+wilkzeitEventDateCard(rawDate)+'<span class=\"home-event-content\"><strong>'+escapeHtml(entry[1])+'</strong><span class=\"home-event-time\">'+escapeHtml(when)+'</span><span class=\"home-event-people\">'+people+'</span></span><span class=\"home-event-arrow\" aria-hidden=\"true\">›</span></button>';\n }).join('')||'<p>Keine Termine geplant.</p>';\n heading.querySelector('button,a')?.remove();\n card.dataset.upcomingEntries=key;\n card.replaceChildren(heading,output.content);\n};\ndocument.addEventListener('click',event=>{\n const button=event.target.closest('[data-home-event-date]');\n if(!button)return;\n document.querySelector('nav [data-page=\"Kalender\"]')?.click();\n selected=button.dataset.homeEventDate;\n const dayView=[...document.querySelectorAll('main button')].find(item=>item.textContent.trim()==='Tag');\n if(dayView)dayView.click();\n else render();\n});\n";
   const mealStartScript="let wilkzeitAppliedMealAnchor;\nfunction wilkzeitMealWeekday(offset){\n return new Intl.DateTimeFormat('de-DE',{weekday:'long',timeZone:'UTC'}).format(new Date(shiftDate(mealWeek,offset)+'T12:00:00Z'));\n}\nwindow.wilkzeitApplyMealStart=function(anchor,showChosenDate=false){\n if(typeof mealAnchor==='undefined'||typeof mealWeek==='undefined'||(!showChosenDate&&wilkzeitAppliedMealAnchor===anchor))return;\n wilkzeitAppliedMealAnchor=anchor;\n const todayStamp=Date.parse(sampleDay(0));\n const offset=Math.max(0,Math.floor((todayStamp-Date.parse(anchor))/604800000));\n const nextWeek=showChosenDate?anchor:shiftDate(anchor,offset*7);\n const changed=mealAnchor!==anchor||mealWeek!==nextWeek;\n mealAnchor=anchor;\n mealWeek=nextWeek;\n if(changed&&page==='Speiseplan')render();\n};\n";
   const calendarSearchScript="window.wilkzeitCalendarSearch=function(query,person){\n const fold=value=>String(value??'').toLocaleLowerCase('de-DE').normalize('NFD').replace(/\\p{M}/gu,'').replace(/\u00df/g,'ss');\n const terms=fold(query).trim().split(/\\s+/).filter(Boolean);\n const today=sampleDay(0);\n const entries=events.filter(entry=>/^\\d{4}-\\d{2}-\\d{2}$/.test(entry[3])).map(entry=>({\n  title:String(entry[1]??''),type:String(entry[2]??''),start:entry[3],time:entry[4]??'',\n  end:entry[9]>=entry[3]?entry[9]:entry[3],schedule:eventSchedule(entry),\n  names:participants(entry[0]),status:entry[8]==='cancelled'?'Abgesagt':entry[8]==='done'?'Erledigt':''\n }));\n const names=[...new Set([...Object.keys(people),...entries.flatMap(entry=>entry.names)])];\n const matches=entries.filter(entry=>\n  (!person||entry.names.includes(person))&&\n  terms.every(term=>fold([entry.title,entry.type,...entry.names].join(' ')).includes(term)));\n const upcoming=matches.filter(entry=>entry.end>=today);\n const past=matches.filter(entry=>entry.end<today);\n const order=(a,b)=>a.start.localeCompare(b.start)||String(a.time).localeCompare(String(b.time));\n upcoming.sort(order);\n past.sort((a,b)=>order(b,a));\n return {names,upcoming,past};\n};\n";
   const dessertFact="'Lieblingsessen',details.favorite],";
@@ -3332,7 +3346,7 @@ async function openFamilySession(token,deadline,expiresAt,keep=null){
   const shoppingDraftGuard="!document.activeElement?.closest('form#shopping')&&!document.querySelector('form#shopping [data-shopping-category-picker][open]')&&!document.querySelector('form#shopping input[name=title]')?.value&&!document.querySelector('form#shopping input[name=amount]')?.value";
   const familyHtml=familySource
    .replace(/<p[^>]*>\s*Was steht bei uns an\?\s*<\/p>/i,'')
-   .replace("function eventRow(event){", "function eventRow(event){\n const html=wilkzeitBaseEventRow(event);\n const color=parent.wilkzeitSeriesColor?.(event[6]);\n if(!color)return html;\n return html.replace(/^(<div\\b[^>]*>)/, '$1<span data-series-color-mark aria-hidden=\"true\" style=\"--series-color:'+color+'\"></span>');\n}\nfunction wilkzeitBaseEventRow(event){")
+   .replace("function eventRow(event){", "function wilkzeitEventDateCard(day){\n const wilkzeitShortDate=new Intl.DateTimeFormat('de-DE',{day:'numeric',month:'short',timeZone:'UTC'});\n const wilkzeitWeekday=new Intl.DateTimeFormat('de-DE',{weekday:'long',timeZone:'UTC'});\n if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(day))return '';\n const date=new Date(day+'T12:00:00Z');\n if(Number.isNaN(date.getTime()))return '';\n return '<span class=\"home-event-date\"><strong>'+wilkzeitShortDate.format(date)+'</strong><span>'+wilkzeitWeekday.format(date)+'</span></span>';\n}\nfunction wilkzeitEventPeople(names){\n return names.map(person=>'<span data-home-event-person=\"'+escapeHtml(person)+'\">'+escapeHtml(person)+'</span>').join('');\n}\nfunction eventRow(event){\n const html=wilkzeitBaseEventRow(event);\n const date=wilkzeitEventDateCard(event[3]);\n if(!date)return html;\n const color=parent.wilkzeitSeriesColor?.(event[6]);\n const accent=new Date(event[3]+'T12:00:00Z').getUTCDate()%3;\n const style=color?' style=\"--event-color:'+escapeHtml(color)+'\"':'';\n return '<div class=\"home-event event-list-card\" data-home-event-accent=\"'+accent+'\"'+style+'>'+date+'<div class=\"home-event-content\">'+html+'</div></div>';\n}\nfunction wilkzeitBaseEventRow(event){")
    .replace("function render(){\n renderNavigation();", "let wilkzeitRenderedPage;\nfunction render(){\n if(wilkzeitRenderedPage!==page){\n  wilkzeitRenderedPage=page;\n  window.scrollTo({top:0,left:0,behavior:'instant'});\n }\n renderNavigation();")
    .replace("function home(){", "function wilkzeitTodayMeal(){\n const dayKey=sampleDay(0);\n const daysSinceAnchor=Math.round((Date.parse(dayKey)-Date.parse(mealAnchor))/86400000);\n const day=((daysSinceAnchor%7)+7)%7;\n const week=shiftDate(dayKey,-day);\n const meal=mealOverrides.get(week)?.[day];\n if(meal==null||!meals[meal])return '';\n const state=cookedMeals.get(week)?.[day];\n return `<section class=\"card wilkzeit-today-meal\"><div><strong>Heute auf dem Speiseplan</strong><div>${escapeHtml(meals[meal][0])}${state==='skipped'?' \u00b7 Ausgefallen':state===true?' \u00b7 Gekocht':''}</div></div>${go('Speiseplan','Speiseplan \u00f6ffnen')}</section>`;\n}\nfunction home(){")
    .replace("${upcomingTasks()}${gallery()}", "${upcomingTasks()}${wilkzeitTodayMeal()}${gallery()}")
