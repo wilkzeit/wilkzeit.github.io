@@ -200,7 +200,11 @@ dialog[data-calendar-search]{width:min(610px,calc(100% - 16px));max-height:calc(
 
 [data-calendar-menu]{margin:0 0 10px}
 [data-calendar-menu]>summary,[data-calendar-layers-list]>summary{cursor:pointer;padding:9px 12px;border:1px solid var(--control-border,var(--line));border-radius:12px;width:fit-content}
-[data-calendar-actions]{display:flex;flex-wrap:wrap;gap:6px;margin-block:8px}
+[data-calendar-actions]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:6px;margin-block:8px;width:min(100%,520px)}
+[data-calendar-actions]>button,[data-calendar-actions] [data-calendar-legend]>summary{width:100%;min-height:44px;margin:0;padding:7px 8px;white-space:normal;overflow-wrap:anywhere}
+[data-calendar-actions] [data-calendar-legend]{margin:0}
+[data-calendar-actions] [data-calendar-legend]>summary{box-sizing:border-box;cursor:pointer;border:1px solid var(--control-border,var(--line));border-radius:14px;background:var(--control,var(--card));color:var(--control-ink,var(--purple));font-weight:650;text-align:center;align-content:center}
+[data-calendar-actions] [data-calendar-legend] ul{grid-template-columns:1fr}
 [data-calendar-actions] [data-open-calendar-search]{margin:0}
 [data-calendar-menu] [data-calendar-delete]{margin-top:8px}
 [data-calendar-layers-list]{margin-block-end:12px}
@@ -752,6 +756,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ 'Kalendermenü neu geordnet. Die Farblegende steht jetzt direkt neben dem Schichtplan.',
  'Eigene Serientermine können farblich markiert werden. Schichten stehen auch an Ferien- und Feiertagen am unteren Rand.',
  'Jede Schicht hat eine frei wählbare Farbe. Die Farbe erscheint als Halbrand am Kalendertag und in der Liste der Schichten. Die Legende im Kalendermenü erklärt die Farben.',
  'Serientermine lassen sich täglich, wöchentlich, monatlich oder jährlich wiederholen. Änderungen und Löschungen können einen Termin, alle folgenden oder die ganze Serie betreffen.',
@@ -2254,15 +2259,14 @@ function installCalendarMenu(frame){
  if(!menu){
   menu=frame.createElement('details');
   menu.dataset.calendarMenu='';
-  menu.innerHTML='<summary>Kalendermenü</summary><div data-calendar-actions></div><details data-calendar-legend><summary>Farblegende</summary><ul></ul></details>';
+  menu.innerHTML='<summary>Kalendermenü</summary><div data-calendar-actions><button type="button" data-calendar-series-action>Serientermine</button><details data-calendar-legend><summary>Farblegende</summary><ul></ul></details><button type="button" data-calendar-shifts-action>Schichtplan</button><button type="button" data-calendar-regions-action>Ferien &amp; Feiertage</button></div>';
   heading.after(menu);
-  const actions=menu.querySelector('[data-calendar-actions]');
-  for(const [label,open] of [['Ferien & Feiertage',()=>openCalendarRegions(frame,state)],['Schichtplan',()=>openCalendarShifts(frame,state)],['Serientermine',()=>openCalendarSeries(frame)]]){
-   const button=frame.createElement('button');
-   button.type='button';
-   button.textContent=label;
-   button.addEventListener('click',()=>{menu.open=false;open()});
-   actions.append(button);
+  for(const [selector,open] of [
+   ['[data-calendar-series-action]',()=>openCalendarSeries(frame)],
+   ['[data-calendar-shifts-action]',()=>openCalendarShifts(frame,state)],
+   ['[data-calendar-regions-action]',()=>openCalendarRegions(frame,state)]
+  ]){
+   menu.querySelector(selector).addEventListener('click',()=>{menu.open=false;open()});
   }
  }
  const actions=menu.querySelector('[data-calendar-actions]');
