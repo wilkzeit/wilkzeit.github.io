@@ -761,6 +761,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ 'Im Serientermin-Menü können alle selbst angelegten Serientermine auf einmal gelöscht werden.',
  'Kalender-Abos per ICS-Link oder Datei und Einkaufsfavoriten mit Menge, Einheit, Geschäft und Kategorie ergänzt.',
  'Schichtpläne lassen sich im Familienkalender teilen. Ein vorhandener Geräteplan kann übernommen werden.',
  'Kalendermenü neu geordnet. Ferien & Feiertage stehen neben dem Schichtplan. Die Farblegende steht darunter.',
@@ -2118,7 +2119,7 @@ function openCalendarSeries(frame){
  const dialog=frame.createElement('dialog');
  dialog.dataset.calendarSeries='';
  dialog.setAttribute('aria-labelledby','calendar-series-title');
- dialog.innerHTML='<header><h2 id="calendar-series-title">Serientermine</h2><form method="dialog"><button>Schließen</button></form></header><form data-series-form><label>Serientermin <select name="occurrence"><option value="">Neue Serie anlegen</option></select></label><div data-series-edit hidden><label>Änderung gilt für <select name="scope"><option value="one">Nur diesen Termin</option><option value="following">Diesen und alle folgenden</option><option value="all">Die ganze Serie</option></select></label></div><label>Titel <input name="title" required maxlength="120"></label><label>Art <input name="type" maxlength="60" placeholder="Termin"></label><label>Farbe <input name="seriesColor" type="color"></label><small>Die Farbe wird auf diesem Gerät gespeichert.</small><fieldset data-series-people><legend>Teilnehmer</legend></fieldset><div class="series-grid"><label>Termin am <input name="date" type="date" required></label><label>Mehrtägig bis <input name="endDate" type="date"></label><label>Von <input name="startTime" type="time"></label><label>Bis <input name="endTime" type="time"></label></div><div class="series-grid" data-series-repeat><label>Wiederholung <select name="frequency"><option value="daily">Täglich</option><option value="weekly" selected>Wöchentlich</option><option value="monthly">Monatlich</option><option value="yearly">Jährlich</option></select></label><label>Intervall <input name="interval" type="number" min="1" max="52" value="1" required></label><label>Letzter Termin spätestens am <input name="until" type="date"></label><small>Ohne Enddatum werden Termine für die nächsten zwölf Monate ab dem Startdatum angelegt. Monatsdaten wie der 31. werden in kürzeren Monaten ausgelassen.</small></div><p role="status" aria-live="polite"></p><div class="row"><button type="submit" value="save">Speichern</button><button type="button" value="color" hidden>Nur Farbe speichern</button><button type="submit" value="delete" formnovalidate hidden>Auswahl löschen</button></div></form>';
+ dialog.innerHTML='<header><h2 id="calendar-series-title">Serientermine</h2><form method="dialog"><button>Schließen</button></form></header><form data-series-form><label>Serientermin <select name="occurrence"><option value="">Neue Serie anlegen</option></select></label><div data-series-edit hidden><label>Änderung gilt für <select name="scope"><option value="one">Nur diesen Termin</option><option value="following">Diesen und alle folgenden</option><option value="all">Die ganze Serie</option></select></label></div><label>Titel <input name="title" required maxlength="120"></label><label>Art <input name="type" maxlength="60" placeholder="Termin"></label><label>Farbe <input name="seriesColor" type="color"></label><small>Die Farbe wird auf diesem Gerät gespeichert.</small><fieldset data-series-people><legend>Teilnehmer</legend></fieldset><div class="series-grid"><label>Termin am <input name="date" type="date" required></label><label>Mehrtägig bis <input name="endDate" type="date"></label><label>Von <input name="startTime" type="time"></label><label>Bis <input name="endTime" type="time"></label></div><div class="series-grid" data-series-repeat><label>Wiederholung <select name="frequency"><option value="daily">Täglich</option><option value="weekly" selected>Wöchentlich</option><option value="monthly">Monatlich</option><option value="yearly">Jährlich</option></select></label><label>Intervall <input name="interval" type="number" min="1" max="52" value="1" required></label><label>Letzter Termin spätestens am <input name="until" type="date"></label><small>Ohne Enddatum werden Termine für die nächsten zwölf Monate ab dem Startdatum angelegt. Monatsdaten wie der 31. werden in kürzeren Monaten ausgelassen.</small></div><p role="status" aria-live="polite"></p><div class="row"><button type="submit" value="save">Speichern</button><button type="button" value="color" hidden>Nur Farbe speichern</button><button type="submit" value="delete" formnovalidate hidden>Auswahl löschen</button></div><details><summary>Alle meine Serientermine löschen</summary><button type="submit" value="delete-series-all" formnovalidate disabled>Alle meine Serientermine löschen</button></details></form>';
  const form=dialog.querySelector('[data-series-form]');
  const fields=form.elements;
  const status=form.querySelector('[role=status]');
@@ -2126,6 +2127,7 @@ function openCalendarSeries(frame){
  const repeat=form.querySelector('[data-series-repeat]');
  const remove=form.querySelector('[value=delete]');
  const save=form.querySelector('[value=save]');
+ const removeAll=form.querySelector('[value=delete-series-all]');
  const colorOnly=form.querySelector('[value=color]');
  fields.seriesColor.value=defaultSeriesColor;
  const peopleNames=frame.defaultView.wilkzeitCalendarSearch('', '').names;
@@ -2147,6 +2149,7 @@ function openCalendarSeries(frame){
   fields.occurrence.replaceChildren(new frame.defaultView.Option('Neue Serie anlegen',''));
   const series=values.filter(entry=>entry[7]===calendarOwner&&seriesPrefix(entry[6]))
    .sort((a,b)=>a[3].localeCompare(b[3])||String(a[4]).localeCompare(String(b[4])));
+  removeAll.disabled=!series.length;
   for(const entry of series){
    const date=entry[3].split('-').reverse().join('.');
    fields.occurrence.append(new frame.defaultView.Option(date+' · '+entry[1],entry[6]));
@@ -2184,7 +2187,8 @@ function openCalendarSeries(frame){
  form.addEventListener('submit',async event=>{
   event.preventDefault();
   if(save.disabled)return;
-  const deleting=event.submitter?.value==='delete';
+  const deletingAll=event.submitter?.value==='delete-series-all';
+  const deleting=deletingAll||event.submitter?.value==='delete';
   const selected=fields.occurrence.value;
   const scope=fields.scope.value;
   const seriesColor=fields.seriesColor.value;
@@ -2200,21 +2204,27 @@ function openCalendarSeries(frame){
    return;
   }
   let dates, prefix;
-  if(!selected){
+  if(!selected&&!deletingAll){
    if(deleting)return;
    dates=seriesDates(values.date,fields.until.value||seriesDate(Date.parse(values.date)+364*seriesDay),fields.frequency.value,Number(fields.interval.value));
    if(dates.length<2){status.textContent='Wähle einen Zeitraum mit 2 bis 400 Terminen innerhalb von fünf Jahren.';return}
    prefix=newSeriesPrefix();
   }
-  if(deleting&&!frame.defaultView.confirm('Ausgewählte Serientermine endgültig löschen?'))return;
-  save.disabled=remove.disabled=true;
+  if(deleting&&!deletingAll&&!frame.defaultView.confirm('Ausgewählte Serientermine endgültig löschen?'))return;
+  save.disabled=remove.disabled=removeAll.disabled=true;
   status.textContent='Wird gespeichert …';
   try{
    const snapshot=await window.wilkzeitData('section',{p_section:'calendar',p_revision:null,p_payload:null});
    if(accessToken!==token)return;
    const old=Array.isArray(snapshot.payload)?snapshot.payload:[];
-   let next;
-   if(selected){
+   let next,allIds;
+   if(deletingAll){
+    allIds=new Set(old.filter(entry=>entry[7]===owner&&seriesPrefix(entry[6])).map(entry=>entry[6]));
+    if(!allIds.size){syncChoices(old);status.textContent='Du hast keine eigenen Serientermine mehr.';return}
+    const count=allIds.size;
+    if(!frame.defaultView.confirm(count+' eigene Serientermine endgültig löschen?')){status.textContent='';return}
+    next=old.filter(entry=>!allIds.has(entry[6]));
+   }else if(selected){
     const previous=entries.find(entry=>entry[6]===selected);
     const current=old.find(entry=>entry[6]===selected);
     if(JSON.stringify(previous)!==JSON.stringify(current)){
@@ -2237,7 +2247,7 @@ function openCalendarSeries(frame){
    const result=await window.wilkzeitData('section',{p_section:'calendar',p_revision:snapshot.revision,p_payload:next});
    if(accessToken!==token)return;
    if(result.conflict){status.textContent='Der Kalender wurde gerade geändert. Versuche es erneut.';return}
-   const ids=selected?selectedSeriesIds(old,selected,scope,owner):next.filter(entry=>seriesPrefix(entry[6])===prefix).map(entry=>entry[6]);
+   const ids=deletingAll?allIds:selected?selectedSeriesIds(old,selected,scope,owner):next.filter(entry=>seriesPrefix(entry[6])===prefix).map(entry=>entry[6]);
    if(!saveSeriesColors(ids,deleting?null:seriesColor)){
     status.textContent='Die Termine wurden gespeichert. Die Farbe konnte auf diesem Gerät nicht gespeichert werden.';
     syncChoices(result.payload??next);
@@ -2248,7 +2258,7 @@ function openCalendarSeries(frame){
    familyApp.srcdoc=familyApp.srcdoc;
   }catch{
    status.textContent='Die Änderung konnte nicht gespeichert werden.';
-  }finally{save.disabled=remove.disabled=false}
+  }finally{save.disabled=remove.disabled=false;removeAll.disabled=!entries.some(entry=>entry[7]===calendarOwner&&seriesPrefix(entry[6]))}
  });
  syncChoices(calendarSnapshot?.payload??[]);
  frame.body.append(dialog);
