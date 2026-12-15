@@ -209,11 +209,9 @@ dialog[data-calendar-search]{width:min(610px,calc(100% - 16px));max-height:calc(
 [data-layer-kind=public]::marker{color:#e48a39}
 [data-layer-kind=shift]::marker{color:var(--shift-color,#a46be1)}
 [data-calendar-layers~=shift]{position:relative}
-[data-calendar-layers="shift"]{box-shadow:none}
 [data-day-shift-colors]{position:absolute;inset:4px 4px auto auto;display:flex;gap:2px;pointer-events:none}
 [data-day-shift-colors]>i{width:7px;height:7px;border-radius:50%;background:var(--shift-color);outline:1px solid var(--ink,#30234c)}
 [data-shift-rows] input[type=color]{height:38px;cursor:pointer}
-[data-calendar-layers]{box-shadow:inset 0 -3px #a46be1}
 [data-calendar-layers~=school]{box-shadow:inset 0 -3px #4f9bdc}
 [data-calendar-layers~=public]{box-shadow:inset 0 -3px #e48a39}
 [data-calendar-layers~=school][data-calendar-layers~=public]{box-shadow:inset 0 -3px #e48a39,inset 0 -6px #4f9bdc}
@@ -743,7 +741,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
- 'Jede Schicht hat eine frei wählbare Farbe. Die Farbe erscheint im Kalender und in der Liste der Schichten.',
+ 'Jede Schicht hat eine frei wählbare Farbe. Die Farbe erscheint im Kalender als Punkt und in der Liste der Schichten.',
  'Serientermine lassen sich täglich, wöchentlich, monatlich oder jährlich wiederholen. Änderungen und Löschungen können einen Termin, alle folgenden oder die ganze Serie betreffen.',
  'Im Kalendermenü findest du die Terminsuche, regionale Ferien und Feiertage sowie den wiederkehrenden Schichtplan. Mehrere Bundesländer lassen sich gleichzeitig anzeigen.',
  'Termine lassen sich nach Suchbegriff und Person filtern. Die Treffer sind in anstehende, laufende und vergangene Termine gegliedert.',
