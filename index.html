@@ -244,6 +244,17 @@ dialog[data-calendar-series]{width:min(660px,calc(100% - 16px));max-height:calc(
 .series-grid small{grid-column:1/-1}
 [data-series-people]{display:flex;flex-wrap:wrap;gap:8px;border:1px solid var(--control-border,var(--line));border-radius:12px}
 [data-series-people] label{display:flex;align-items:center}
+[data-shopping-favorites]{margin:8px 0}
+[data-shopping-favorites]>summary{cursor:pointer;width:fit-content;padding:6px 10px;border:1px solid var(--control-border,var(--line));border-radius:12px}
+[data-shopping-favorites] ul,[data-calendar-subscriptions] ul{padding:0;list-style:none;display:grid;gap:6px}
+[data-shopping-favorites] li,[data-calendar-subscriptions] li{display:flex;align-items:center;gap:6px;justify-content:space-between}
+[data-shopping-favorites] li button:first-child{text-align:left;overflow-wrap:anywhere;min-width:0}
+[data-shopping-favorites] [data-save-favorite]{margin-top:7px}
+dialog[data-calendar-subscriptions]{width:min(600px,calc(100% - 16px));max-height:calc(100dvh - 16px);overflow:auto}
+[data-calendar-subscriptions] [data-add-calendar],[data-calendar-subscriptions] label{display:grid;gap:6px}
+[data-calendar-subscriptions] label input{width:100%;min-width:0}
+[data-calendar-subscriptions] li span{padding-inline-start:6px}
+[data-layer-kind=ics]::marker{color:var(--ics-color)}
 form#shopping{overflow-anchor:none}
 
 form#shopping[data-shopping-layout]{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:start}
@@ -750,6 +761,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ 'Kalender-Abos per ICS-Link oder Datei und Einkaufsfavoriten mit Menge, Einheit, Geschäft und Kategorie ergänzt.',
  'Schichtpläne lassen sich im Familienkalender teilen. Ein vorhandener Geräteplan kann übernommen werden.',
  'Kalendermenü neu geordnet. Ferien & Feiertage stehen neben dem Schichtplan. Die Farblegende steht darunter.',
  'Eigene Serientermine können farblich markiert werden. Die Halbränder stehen gemeinsam unten: Schicht, Schulferien, Feiertag.',
@@ -2285,12 +2297,13 @@ function installCalendarMenu(frame){
  if(!menu){
   menu=frame.createElement('details');
   menu.dataset.calendarMenu='';
-  menu.innerHTML='<summary>Kalendermenü</summary><div data-calendar-actions><button type="button" data-calendar-series-action>Serientermine</button><button type="button" data-calendar-regions-action>Ferien &amp; Feiertage</button><button type="button" data-calendar-shifts-action>Schichtplan</button><details data-calendar-legend><summary>Farblegende</summary><ul></ul></details></div>';
+  menu.innerHTML='<summary>Kalendermenü</summary><div data-calendar-actions><button type="button" data-calendar-series-action>Serientermine</button><button type="button" data-calendar-regions-action>Ferien &amp; Feiertage</button><button type="button" data-calendar-shifts-action>Schichtplan</button><details data-calendar-legend><summary>Farblegende</summary><ul></ul></details><button type="button" data-calendar-subscriptions-action>Kalender-Abos</button></div>';
   heading.after(menu);
   for(const [selector,open] of [
    ['[data-calendar-series-action]',()=>openCalendarSeries(frame)],
    ['[data-calendar-shifts-action]',async()=>{await refreshSharedShifts(frame,state);if(frame===familyApp.contentDocument)openCalendarShifts(frame,state)}],
-   ['[data-calendar-regions-action]',()=>openCalendarRegions(frame,state)]
+   ['[data-calendar-regions-action]',()=>openCalendarRegions(frame,state)],
+   ['[data-calendar-subscriptions-action]',()=>openCalendarSubscriptions(frame,state)]
   ]){
    menu.querySelector(selector).addEventListener('click',()=>{menu.open=false;open()});
   }
@@ -2435,6 +2448,7 @@ function refreshCalendarLegend(frame,menu,state){
   ...shifts.map(row=>({name:row.label??row.name,color:calendarShiftColor(row)})),
   {name:'Schulferien',color:'#4f9bdc'},
   {name:'Feiertag',color:'#e48a39'},
+  ...readWilkzeitDeviceData('calendarSubscriptions').map(source=>({name:source.name,color:source.color})),
   {name:'Heute',color:'#8e60cf',today:true}
  ];
  const signature=JSON.stringify(items);
@@ -2482,7 +2496,8 @@ function refreshCalendarOverlays(frame,state){
  const sharedEntries=plans.flatMap(item=>shiftEntries(item.plan,start,end).map(entry=>({
   ...entry,title:item.owner===calendarOwner?entry.title:item.name+' · '+entry.title
  })));
- const entries=[...regionalEntries(regionalCalendarData,settings,start,end),...sharedEntries]
+ refreshCalendarSubscriptions(frame,state);
+ const entries=[...regionalEntries(regionalCalendarData,settings,start,end),...sharedEntries,...visibleCalendarSubscriptions(frame,start,end)]
   .sort((a,b)=>a.from.localeCompare(b.from)||a.title.localeCompare(b.title,'de'));
  for(const cell of cells){
   const date=cell.dataset.day;
@@ -2491,7 +2506,8 @@ function refreshCalendarOverlays(frame,state){
   const colors=[
    ...new Set(dayEntries.filter(entry=>entry.kind==='shift').map(entry=>entry.color)),
    ...(dayEntries.some(entry=>entry.kind==='school')?['#4f9bdc']:[]),
-   ...(dayEntries.some(entry=>entry.kind==='public')?['#e48a39']:[])
+   ...(dayEntries.some(entry=>entry.kind==='public')?['#e48a39']:[]),
+   ...new Set(dayEntries.filter(entry=>entry.kind==='ics').map(entry=>entry.color))
   ];
   let marker=cell.querySelector('[data-day-shift-colors]');
   if(!colors.length)marker?.remove();
@@ -2523,17 +2539,283 @@ function refreshCalendarOverlays(frame,state){
  const signature=JSON.stringify([notice,entries]);
  if(panel.dataset.signature===signature)return;
  panel.dataset.signature=signature;
- panel.querySelector('summary').textContent=notice||'Ferien, Feiertage & Schichten ('+entries.length+')';
+ panel.querySelector('summary').textContent=notice||(entries.some(entry=>entry.kind==='ics')?'Kalenderebenen (':'Ferien, Feiertage & Schichten (')+entries.length+')';
  const list=panel.querySelector('ul');
  const format=date=>date.split('-').reverse().join('.');
  list.replaceChildren(...entries.map(entry=>{
   const item=frame.createElement('li');
   item.dataset.layerKind=entry.kind;
+  if(entry.kind==='ics')item.style.setProperty('--ics-color',entry.color);
   if(entry.kind==='shift')item.style.setProperty('--shift-color',entry.color);
   const period=format(entry.from)+(entry.to!==entry.from&&!entry.time?' – '+format(entry.to):'');
   item.textContent=[period,entry.title,entry.regions.join(', '),entry.time].filter(Boolean).join(' · ');
   return item;
  }));
+}
+const wilkzeitDeviceData=new Map();
+function readWilkzeitDeviceData(section){
+ const key='wilkzeit.'+section+'.'+calendarOwner;
+ if(!wilkzeitDeviceData.has(key)){
+  let value;
+  try{value=JSON.parse(localStorage.getItem(key))}catch{}
+  wilkzeitDeviceData.set(key,Array.isArray(value)?value:[]);
+ }
+ return wilkzeitDeviceData.get(key);
+}
+function saveWilkzeitDeviceData(section,value){
+ const key='wilkzeit.'+section+'.'+calendarOwner;
+ localStorage.setItem(key,JSON.stringify(value));
+ wilkzeitDeviceData.set(key,value);
+}
+function installShoppingFavorites(frame){
+ const form=frame.querySelector('main form#shopping');
+ if(!form||form.parentElement.querySelector('[data-shopping-favorites]'))return;
+ const control=name=>form.elements.namedItem(name);
+ const store=[...form.querySelectorAll('select')].find(select=>[...select.options].some(option=>option.textContent.trim()==='Lidl'));
+ if(!control('title')||!store)return;
+ const favorites=frame.createElement('details');
+ favorites.dataset.shoppingFavorites='';
+ favorites.innerHTML='<summary>★ Einkaufsfavoriten</summary><button type="button" data-save-favorite>Artikeldaten als Favorit merken</button><p role="status"></p><ul></ul>';
+ const list=favorites.querySelector('ul');
+ const status=favorites.querySelector('[role=status]');
+ function render(){
+  const entries=readWilkzeitDeviceData('shoppingFavorites');
+  list.replaceChildren(...entries.map(entry=>{
+   const row=frame.createElement('li');
+   const add=frame.createElement('button');
+   add.type='button';
+   add.textContent='＋ '+[entry.title,[entry.amount,entry.unit].filter(Boolean).join(' '),entry.storeLabel].filter(Boolean).join(' · ');
+   add.addEventListener('click',()=>{
+    if(control('title').value.trim()&&control('title').value.trim()!==entry.title){
+     status.textContent='Füge den begonnenen Artikel zuerst hinzu oder leere das Artikelfeld.';
+     return;
+    }
+    const fields=[[control('title'),entry.title],[control('amount'),entry.amount],[control('unit'),entry.unit],[store,entry.store],[control('category'),entry.category]];
+    if(fields.some(([field,value])=>field?.options&&value&&![...field.options].some(option=>option.value===value))){
+     status.textContent='Eine gespeicherte Auswahl ist nicht mehr verfügbar. Speichere den Favoriten mit einer aktuellen Auswahl erneut.';
+     return;
+    }
+    for(const [field,value] of fields)if(field)field.value=value??'';
+    const category=control('category');
+    const picker=form.querySelector('[data-shopping-category-picker]');
+    const summary=picker?.querySelector('summary');
+    if(summary&&category?.selectedOptions[0]){
+     summary.textContent=category.selectedOptions[0].textContent;
+     summary.setAttribute('aria-label','Kategorie: '+summary.textContent);
+     for(const [index,button] of [...picker.querySelectorAll('button')].entries()){
+      button.setAttribute('aria-pressed',String(index===category.selectedIndex));
+     }
+    }
+    const submit=[...form.querySelectorAll('button,input')].find(field=>field.type==='submit'&&/hinzufügen/i.test(field.textContent.trim()||field.value));
+    if(submit)form.requestSubmit(submit);
+    else form.requestSubmit();
+   });
+   const remove=frame.createElement('button');
+   remove.type='button';
+   remove.textContent='Entfernen';
+   remove.setAttribute('aria-label',entry.title+' aus Favoriten entfernen');
+   remove.addEventListener('click',()=>{
+    try{saveWilkzeitDeviceData('shoppingFavorites',readWilkzeitDeviceData('shoppingFavorites').filter(item=>item.id!==entry.id));render()}
+    catch{status.textContent='Die Änderung konnte nicht gespeichert werden.'}
+   });
+   row.append(add,remove);
+   return row;
+  }));
+  status.textContent=entries.length?'':'Fülle oben einen Artikel aus und merke ihn hier als Favorit.';
+ }
+ favorites.querySelector('[data-save-favorite]').addEventListener('click',()=>{
+  const title=control('title').value.trim();
+  if(!title){status.textContent='Gib oben zuerst einen Artikelnamen ein.';control('title').focus();return}
+  const entry={id:crypto.randomUUID(),title,amount:control('amount')?.value??'',unit:control('unit')?.value??'',
+   store:store.value,storeLabel:store.selectedOptions[0]?.textContent.trim(),category:control('category')?.value??''};
+  try{
+   const next=readWilkzeitDeviceData('shoppingFavorites').filter(item=>item.title.toLowerCase()!==title.toLowerCase());
+   saveWilkzeitDeviceData('shoppingFavorites',[entry,...next].slice(0,100));
+   render();
+   status.textContent=title+' ist als Favorit gespeichert.';
+  }catch{status.textContent='Der Favorit konnte nicht gespeichert werden.'}
+ });
+ form.after(favorites);
+ render();
+}
+let calendarIcsLibrary;
+function loadCalendarIcs(){
+ return calendarIcsLibrary??=(import('./wilkzeit-ical.js').then(module=>module.default).catch(error=>{calendarIcsLibrary=null;throw error}));
+}
+function icsUrl(raw){
+ const url=new URL(raw.trim().replace(/^webcal:/i,'https:'));
+ if(url.protocol!=='https:'||url.username||url.password)throw new Error('Verwende einen HTTPS- oder WebCal-Kalenderlink.');
+ return url.href;
+}
+async function downloadCalendarIcs(url){
+ const response=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(10000),cache:'no-store'});
+ if(!response.ok)throw new Error('Kalender nicht erreichbar');
+ const reader=response.body.getReader();
+ const decoder=new TextDecoder();
+ let bytes=0,text='';
+ try{
+  while(true){
+   const {done,value}=await reader.read();
+   if(done)break;
+   bytes+=value.length;
+   if(bytes>400000)throw new Error('Kalenderdatei zu groß');
+   text+=decoder.decode(value,{stream:true});
+  }
+  return text+decoder.decode();
+ }finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
+}
+function readCalendarIcs(ICAL,text){
+ const calendar=new ICAL.Component(ICAL.parse(text));
+ if(calendar.name!=='vcalendar')throw new Error('Keine gültige ICS-Datei.');
+ for(const zone of calendar.getAllSubcomponents('vtimezone')){
+  const id=zone.getFirstPropertyValue('tzid');
+  if(id)ICAL.TimezoneService.register(id,new ICAL.Timezone({tzid:id,component:zone}));
+ }
+ return calendar;
+}
+const icsBerlinDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'});
+const icsBerlinTime=new Intl.DateTimeFormat('de-DE',{timeZone:'Europe/Berlin',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+function icsDate(time){
+ return time.isDate||time.zone.tzid==='floating'?time.toString().slice(0,10):icsBerlinDate.format(time.toJSDate());
+}
+function icsTime(time){
+ return time.zone.tzid==='floating'?time.toString().slice(11,16):icsBerlinTime.format(time.toJSDate());
+}
+function calendarIcsEntries(ICAL,source,start,end){
+ const calendar=readCalendarIcs(ICAL,source.text);
+ const events=calendar.getAllSubcomponents('vevent');
+ const masters=events.filter(component=>!component.hasProperty('recurrence-id'));
+ const occurrences=[];
+ const push=(event,fromTime,toTime)=>{
+  if(String(event.component.getFirstPropertyValue('status')).toUpperCase()==='CANCELLED'||!fromTime)return;
+  const from=icsDate(fromTime);
+  let to=toTime?icsDate(toTime):from;
+  if(toTime&&(fromTime.isDate||icsTime(toTime)==='00:00')&&to>from)
+   to=new Date(Date.parse(to)-86400000).toISOString().slice(0,10);
+  if(from>end||to<start)return;
+  occurrences.push({kind:'ics',from,to,title:event.summary||'Termin',time:fromTime.isDate?'':icsTime(fromTime),regions:[source.name],color:source.color});
+ };
+ for(const component of masters){
+  if(occurrences.length>=1500)break;
+  const exceptions=events.filter(item=>item.hasProperty('recurrence-id')&&item.getFirstPropertyValue('uid')===component.getFirstPropertyValue('uid'));
+  const event=new ICAL.Event(component,{exceptions});
+  if(!event.startDate)continue;
+  if(!event.isRecurring()){push(event,event.startDate,event.endDate);continue}
+  const iterator=event.iterator();
+  for(let n=0;n<15000&&occurrences.length<1500;n++){
+   const next=iterator.next();
+   if(!next||icsDate(next)>end)break;
+   const details=event.getOccurrenceDetails(next);
+   push(details.item,details.startDate,details.endDate);
+  }
+  for(const exception of exceptions){
+   const changed=new ICAL.Event(exception);
+   if(changed.recurrenceId&&icsDate(changed.recurrenceId)>end)push(changed,changed.startDate,changed.endDate);
+  }
+ }
+ return occurrences;
+}
+const calendarIcsViews=new WeakMap();
+function refreshCalendarSubscriptions(frame,state){
+ const sources=readWilkzeitDeviceData('calendarSubscriptions');
+ if(!sources.length)return;
+ let cache=calendarIcsViews.get(frame);
+ if(!cache){cache={};calendarIcsViews.set(frame,cache)}
+ if(cache.pending||Date.now()<(cache.next??0))return;
+ cache.next=Date.now()+15*60*1000;
+ const owner=calendarOwner;
+ cache.pending=(async()=>{
+  const ICAL=await loadCalendarIcs();
+  cache.ICAL=ICAL;
+  const updates=await Promise.all(sources.filter(source=>source.url).map(async source=>{
+   try{
+    const text=await downloadCalendarIcs(source.url);
+    readCalendarIcs(ICAL,text);
+    return {...source,text};
+   }catch{return source}
+  }));
+  if(owner!==calendarOwner||frame!==familyApp.contentDocument)return;
+  const current=readWilkzeitDeviceData('calendarSubscriptions');
+  const next=current.map(source=>updates.find(item=>item.id===source.id&&item.url===source.url)??source);
+  if(next.some((item,index)=>item.text!==current[index].text))saveWilkzeitDeviceData('calendarSubscriptions',next);
+ })().catch(()=>{}).finally(()=>{
+  cache.pending=null;
+  if(owner===calendarOwner&&frame===familyApp.contentDocument)refreshCalendarOverlays(frame,state);
+ });
+}
+function visibleCalendarSubscriptions(frame,start,end){
+ const cache=calendarIcsViews.get(frame);
+ if(!cache?.ICAL)return [];
+ const sources=readWilkzeitDeviceData('calendarSubscriptions');
+ if(cache.sources===sources&&cache.start===start&&cache.end===end)return cache.entries;
+ cache.sources=sources;cache.start=start;cache.end=end;
+ cache.entries=sources.flatMap(source=>{
+  try{return calendarIcsEntries(cache.ICAL,source,start,end)}catch{return []}
+ });
+ return cache.entries;
+}
+function openCalendarSubscriptions(frame,state){
+ frame.querySelector('[data-calendar-subscriptions]')?.remove();
+ const dialog=frame.createElement('dialog');
+ dialog.dataset.calendarSubscriptions='';
+ dialog.innerHTML='<h2>Kalender-Abos</h2><form data-add-calendar><label>Name <input name="name" required maxlength="45"></label><label>Farbe <input name="color" type="color" value="#197b74"></label><label>Kalenderlink <input name="url" type="text" inputmode="url" placeholder="https://… oder webcal://…"></label><label>Oder ICS-Datei <input name="icsFile" type="file" accept=".ics,text/calendar"></label><small>Dateien sind Momentaufnahmen. Kalenderlinks werden aktualisiert, wenn der Anbieter den direkten Abruf erlaubt. Abos und Dateien werden auf diesem Gerät gespeichert.</small><button type="submit">Hinzufügen</button></form><p role="status"></p><ul></ul><form method="dialog"><button>Schließen</button></form>';
+ const form=dialog.querySelector('[data-add-calendar]');
+ const status=dialog.querySelector('[role=status]');
+ const list=dialog.querySelector('ul');
+ const owner=calendarOwner;
+ function render(){
+  list.replaceChildren(...readWilkzeitDeviceData('calendarSubscriptions').map(source=>{
+   const row=frame.createElement('li');
+   const name=frame.createElement('span');
+   name.textContent=source.name+(source.url?' · Abo':' · Datei');
+   name.style.borderInlineStart='4px solid '+source.color;
+   const remove=frame.createElement('button');
+   remove.type='button';
+   remove.textContent='Entfernen';
+   remove.addEventListener('click',()=>{
+    try{saveWilkzeitDeviceData('calendarSubscriptions',readWilkzeitDeviceData('calendarSubscriptions').filter(item=>item.id!==source.id));render();refreshCalendarOverlays(frame,state)}
+    catch{status.textContent='Der Eintrag konnte nicht entfernt werden.'}
+   });
+   row.append(name,remove);
+   return row;
+  }));
+ }
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();
+  const submit=form.querySelector('button');
+  if(submit.disabled)return;
+  const name=form.elements.name.value.trim();
+  const color=form.elements.color.value;
+  const file=form.elements.icsFile.files[0];
+  const raw=form.elements.url.value.trim();
+  if(!name||(!raw&&!file)){status.textContent='Gib einen Namen und einen Kalenderlink oder eine ICS-Datei an.';return}
+  if(raw&&file){status.textContent='Wähle entweder einen Kalenderlink oder eine ICS-Datei.';return}
+  if(readWilkzeitDeviceData('calendarSubscriptions').length>=5){status.textContent='Auf diesem Gerät können fünf externe Kalender gespeichert werden.';return}
+  if(file?.size>400000){status.textContent='Die ICS-Datei darf höchstens 400 KB groß sein.';return}
+  submit.disabled=true;
+  status.textContent='Der Kalender wird geprüft …';
+  try{
+   const url=raw?icsUrl(raw):'';
+   const ICAL=await loadCalendarIcs();
+   const text=file?await file.text():await downloadCalendarIcs(url);
+   if(owner!==calendarOwner||frame!==familyApp.contentDocument)return;
+   readCalendarIcs(ICAL,text);
+   const id=crypto.randomUUID();
+   saveWilkzeitDeviceData('calendarSubscriptions',[...readWilkzeitDeviceData('calendarSubscriptions'),{id,name,color,url,text}]);
+   let cache=calendarIcsViews.get(frame);
+   if(!cache){cache={};calendarIcsViews.set(frame,cache)}
+   cache.ICAL=ICAL;
+   cache.next=Date.now()+15*60*1000;
+   form.reset();
+   render();
+   refreshCalendarOverlays(frame,state);
+   status.textContent='Kalender hinzugefügt.';
+  }catch{status.textContent=raw?'Der Link konnte nicht gelesen werden. Du kannst den Kalender als ICS-Datei exportieren und hier auswählen.':'Die ICS-Datei konnte nicht gelesen oder gespeichert werden.'}
+  finally{submit.disabled=false}
+ });
+ render();
+ frame.body.append(dialog);
+ dialog.showModal();
 }
 function drawOnlineRings(){
  syncProfilePush();
@@ -2549,6 +2831,7 @@ function drawOnlineRings(){
  installShoppingCategoryPicker(frame);
  installPrintButtons(frame);
  installShoppingLayout(frame);
+ installShoppingFavorites(frame);
  installInStore(frame);
  installFamilyPatchnotes(frame);
  showCalendarDelete(frame);
