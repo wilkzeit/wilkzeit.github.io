@@ -267,6 +267,7 @@ html:has(main .hero) body{background:radial-gradient(ellipse at 2% 5%,#e9d8fa,tr
 html[data-theme=dark]:has(main .hero) body{background:radial-gradient(ellipse at 0 0,#3e294d,transparent 58%),linear-gradient(135deg,#332238,#211a2b 60%)}
 body:has(main .hero) header.top{justify-content:center;padding-block:clamp(16px,5vw,36px) 7px}
 body:has(main .hero) header.top .brand{margin-inline:auto}
+body:has(main .hero) header.top .brand-word{scale:1.10;transform-origin:left center}
 body:has(main .hero) header.top .brand-paws{width:53px;height:53px}
 body:has(main .hero) header.top .brand-paw:first-child{inset:5px auto auto 4px;transform:scale(1.12)}
 body:has(main .hero) header.top .brand-paw:nth-child(2){display:none}
@@ -822,6 +823,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ 'Der Wilkzeit-Schriftzug auf der Startseite ist etwas größer.',
  'Auf der Startseite steht die Begrüßung näher am Wilkzeit-Logo.',
  'Der zusätzliche Button „Kalender öffnen“ unter „Als Nächstes“ entfällt.',
  'Die Begrüßung und „Als Nächstes“ beginnen auf derselben Linie.',
