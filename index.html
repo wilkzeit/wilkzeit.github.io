@@ -220,6 +220,12 @@ dialog[data-calendar-search]{width:min(610px,calc(100% - 16px));max-height:calc(
 [data-calendar-layers~=school]{box-shadow:inset 0 -3px #4f9bdc}
 [data-calendar-layers~=public]{box-shadow:inset 0 -3px #e48a39}
 [data-calendar-layers~=school][data-calendar-layers~=public]{box-shadow:inset 0 -3px #e48a39,inset 0 -6px #4f9bdc}
+[data-calendar-layers~=shift][data-calendar-layers~=school]{box-shadow:inset 0 3px #4f9bdc}
+[data-calendar-layers~=shift][data-calendar-layers~=public]{box-shadow:inset 0 3px #e48a39}
+[data-calendar-layers~=shift][data-calendar-layers~=school][data-calendar-layers~=public]{box-shadow:inset 0 3px #e48a39,inset 0 6px #4f9bdc}
+.item:has(>[data-series-color-mark]){position:relative}
+[data-series-color-mark]{position:absolute;inset:5px auto 5px 3px;width:4px;border-radius:4px;pointer-events:none;background:var(--series-color)}
+[data-series-form] input[type=color]{height:38px;cursor:pointer}
 :is([data-calendar-regions],[data-calendar-shifts]){width:min(600px,calc(100% - 16px));max-height:calc(100dvh - 16px);overflow:auto}
 .calendar-region-grid{display:grid;grid-template-columns:minmax(0,1fr) repeat(2,auto);align-items:center;gap:8px;margin-block:12px}
 .calendar-region-grid input{justify-self:center;width:22px;height:22px}
@@ -746,6 +752,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ 'Eigene Serientermine können farblich markiert werden. Schichten stehen auch an Ferien- und Feiertagen am unteren Rand.',
  'Jede Schicht hat eine frei wählbare Farbe. Die Farbe erscheint als Halbrand am Kalendertag und in der Liste der Schichten. Die Legende im Kalendermenü erklärt die Farben.',
  'Serientermine lassen sich täglich, wöchentlich, monatlich oder jährlich wiederholen. Änderungen und Löschungen können einen Termin, alle folgenden oder die ganze Serie betreffen.',
  'Im Kalendermenü findest du die Terminsuche, regionale Ferien und Feiertage sowie den wiederkehrenden Schichtplan. Mehrere Bundesländer lassen sich gleichzeitig anzeigen.',
@@ -2062,12 +2069,44 @@ function editSeriesEntries(entries,selectedId,scope,owner,fields){
   return next;
  });
 }
+const defaultSeriesColor='#7653b8';
+let seriesColorCache={};
+function seriesColorKey(){
+ return 'wilkzeit.seriesColors.'+calendarOwner;
+}
+function currentSeriesColors(){
+ const key=seriesColorKey();
+ if(seriesColorCache.key!==key){
+  let values;
+  try{values=JSON.parse(localStorage.getItem(key))}catch{}
+  seriesColorCache={key,values:values&&typeof values==='object'?values:{}};
+ }
+ return seriesColorCache.values;
+}
+function saveSeriesColors(ids,color){
+ if(color!==null&&!/^#[\da-f]{6}$/i.test(color))return false;
+ const values={...currentSeriesColors()};
+ for(const id of ids){
+  if(color===null)delete values[id];
+  else values[id]=color;
+ }
+ try{
+  localStorage.setItem(seriesColorKey(),JSON.stringify(values));
+  seriesColorCache={key:seriesColorKey(),values};
+  return true;
+ }catch{return false}
+}
+window.wilkzeitSeriesColor=function(id){
+ if(!accessToken||!seriesPrefix(id))return '';
+ const color=currentSeriesColors()[id]??defaultSeriesColor;
+ return /^#[\da-f]{6}$/i.test(color)?color:'';
+};
 function openCalendarSeries(frame){
  frame.querySelector('[data-calendar-series]')?.remove();
  const dialog=frame.createElement('dialog');
  dialog.dataset.calendarSeries='';
  dialog.setAttribute('aria-labelledby','calendar-series-title');
- dialog.innerHTML='<header><h2 id="calendar-series-title">Serientermine</h2><form method="dialog"><button>Schließen</button></form></header><form data-series-form><label>Serientermin <select name="occurrence"><option value="">Neue Serie anlegen</option></select></label><div data-series-edit hidden><label>Änderung gilt für <select name="scope"><option value="one">Nur diesen Termin</option><option value="following">Diesen und alle folgenden</option><option value="all">Die ganze Serie</option></select></label></div><label>Titel <input name="title" required maxlength="120"></label><label>Art <input name="type" maxlength="60" placeholder="Termin"></label><fieldset data-series-people><legend>Teilnehmer</legend></fieldset><div class="series-grid"><label>Termin am <input name="date" type="date" required></label><label>Mehrtägig bis <input name="endDate" type="date"></label><label>Von <input name="startTime" type="time"></label><label>Bis <input name="endTime" type="time"></label></div><div class="series-grid" data-series-repeat><label>Wiederholung <select name="frequency"><option value="daily">Täglich</option><option value="weekly" selected>Wöchentlich</option><option value="monthly">Monatlich</option><option value="yearly">Jährlich</option></select></label><label>Intervall <input name="interval" type="number" min="1" max="52" value="1" required></label><label>Letzter Termin spätestens am <input name="until" type="date"></label><small>Ohne Enddatum werden Termine für die nächsten zwölf Monate ab dem Startdatum angelegt. Monatsdaten wie der 31. werden in kürzeren Monaten ausgelassen.</small></div><p role="status" aria-live="polite"></p><div class="row"><button type="submit" value="save">Speichern</button><button type="submit" value="delete" formnovalidate hidden>Auswahl löschen</button></div></form>';
+ dialog.innerHTML='<header><h2 id="calendar-series-title">Serientermine</h2><form method="dialog"><button>Schließen</button></form></header><form data-series-form><label>Serientermin <select name="occurrence"><option value="">Neue Serie anlegen</option></select></label><div data-series-edit hidden><label>Änderung gilt für <select name="scope"><option value="one">Nur diesen Termin</option><option value="following">Diesen und alle folgenden</option><option value="all">Die ganze Serie</option></select></label></div><label>Titel <input name="title" required maxlength="120"></label><label>Art <input name="type" maxlength="60" placeholder="Termin"></label><label>Farbe <input name="seriesColor" type="color"></label><small>Die Farbe wird auf diesem Gerät gespeichert.</small><fieldset data-series-people><legend>Teilnehmer</legend></fieldset><div class="series-grid"><label>Termin am <input name="date" type="date" required></label><label>Mehrtägig bis <input name="endDate" type="date"></label><label>Von <input name="startTime" type="time"></label><label>Bis <input name="endTime" type="time"></label></div><div class="series-grid" data-series-repeat><label>Wiederholung <select name="frequency"><option value="daily">Täglich</option><option value="weekly" selected>Wöchentlich</option><option value="monthly">Monatlich</option><option value="yearly">Jährlich</option></select></label><label>Intervall <input name="interval" type="number" min="1" max="52" value="1" required></label><label>Letzter Termin spätestens am <input name="until" type="date"></label><small>Ohne Enddatum werden Termine für die nächsten zwölf Monate ab dem Startdatum angelegt. Monatsdaten wie der 31. werden in kürzeren Monaten ausgelassen.</small></div><p role="status" aria-live="polite"></p><div class="row"><button type="submit" value="save">Speichern</button><button type="button" value="color" hidden>Nur Farbe speichern</button><button type="submit" value="delete" formnovalidate hidden>Auswahl löschen</button></div></form>';
  const form=dialog.querySelector('[data-series-form]');
  const fields=form.elements;
  const status=form.querySelector('[role=status]');
@@ -2075,6 +2114,8 @@ function openCalendarSeries(frame){
  const repeat=form.querySelector('[data-series-repeat]');
  const remove=form.querySelector('[value=delete]');
  const save=form.querySelector('[value=save]');
+ const colorOnly=form.querySelector('[value=color]');
+ fields.seriesColor.value=defaultSeriesColor;
  const peopleNames=frame.defaultView.wilkzeitCalendarSearch('', '').names;
  for(const name of peopleNames){
   const label=frame.createElement('label');
@@ -2102,7 +2143,8 @@ function openCalendarSeries(frame){
  }
  function loadSelection(){
   const entry=entries.find(item=>item[6]===fields.occurrence.value&&seriesPrefix(item[6]));
-  edit.hidden=remove.hidden=!entry;
+  edit.hidden=remove.hidden=colorOnly.hidden=!entry;
+  fields.seriesColor.value=entry?window.wilkzeitSeriesColor(entry[6])||defaultSeriesColor:defaultSeriesColor;
   repeat.hidden=Boolean(entry);
   fields.scope.value='one';
   if(entry){
@@ -2117,12 +2159,23 @@ function openCalendarSeries(frame){
   status.textContent='';
  }
  fields.occurrence.addEventListener('change',loadSelection);
+ colorOnly.addEventListener('click',()=>{
+  const ids=selectedSeriesIds(entries,fields.occurrence.value,fields.scope.value,calendarOwner);
+  if(!ids.size||!saveSeriesColors(ids,fields.seriesColor.value)){
+   status.textContent='Die Farbe konnte nicht gespeichert werden.';
+   return;
+  }
+  dialog.close();
+  calendarReturn=true;
+  familyApp.srcdoc=familyApp.srcdoc;
+ });
  form.addEventListener('submit',async event=>{
   event.preventDefault();
   if(save.disabled)return;
   const deleting=event.submitter?.value==='delete';
   const selected=fields.occurrence.value;
   const scope=fields.scope.value;
+  const seriesColor=fields.seriesColor.value;
   const owner=calendarOwner;
   const token=accessToken;
   const values={
@@ -2172,6 +2225,12 @@ function openCalendarSeries(frame){
    const result=await window.wilkzeitData('section',{p_section:'calendar',p_revision:snapshot.revision,p_payload:next});
    if(accessToken!==token)return;
    if(result.conflict){status.textContent='Der Kalender wurde gerade geändert. Versuche es erneut.';return}
+   const ids=selected?selectedSeriesIds(old,selected,scope,owner):next.filter(entry=>seriesPrefix(entry[6])===prefix).map(entry=>entry[6]);
+   if(!saveSeriesColors(ids,deleting?null:seriesColor)){
+    status.textContent='Die Termine wurden gespeichert. Die Farbe konnte auf diesem Gerät nicht gespeichert werden.';
+    syncChoices(result.payload??next);
+    return;
+   }
    dialog.close();
    calendarReturn=true;
    familyApp.srcdoc=familyApp.srcdoc;
@@ -2328,9 +2387,8 @@ function refreshCalendarLegend(frame,menu,settings){
   return item;
  }));
 }
-function calendarShiftShadow(colors,regional){
- const direction=regional?1:-1;
- return colors.map((color,index)=>'inset 0 '+(direction*(index+1)*3)+'px '+color).join(',');
+function calendarShiftShadow(colors){
+ return colors.map((color,index)=>'inset 0 '+(-(index+1)*3)+'px '+color).join(',');
 }
 function refreshCalendarOverlays(frame,state){
  const main=frame.querySelector('main');
@@ -2367,8 +2425,7 @@ function refreshCalendarOverlays(frame,state){
   let marker=cell.querySelector('[data-day-shift-colors]');
   if(!colors.length)marker?.remove();
   else{
-   const regional=dayEntries.some(entry=>entry.kind!=='shift');
-   const colorKey=JSON.stringify([colors,regional]);
+   const colorKey=colors.join(',');
    if(!marker){
     marker=frame.createElement('span');
     marker.setAttribute('aria-hidden','true');
@@ -2376,7 +2433,7 @@ function refreshCalendarOverlays(frame,state){
    }
    if(marker.dataset.dayShiftColors!==colorKey){
     marker.dataset.dayShiftColors=colorKey;
-    marker.style.boxShadow=calendarShiftShadow(colors,regional);
+    marker.style.boxShadow=calendarShiftShadow(colors);
    }
   }
   if(types&&cell.dataset.calendarLayers!==types)cell.dataset.calendarLayers=types;
@@ -2785,6 +2842,7 @@ async function openFamilySession(token,deadline,expiresAt,keep=null){
   const shoppingFocusGuard="!['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName)";
   const shoppingDraftGuard="!document.activeElement?.closest('form#shopping')&&!document.querySelector('form#shopping [data-shopping-category-picker][open]')&&!document.querySelector('form#shopping input[name=title]')?.value&&!document.querySelector('form#shopping input[name=amount]')?.value";
   const familyHtml=familySource
+   .replace("function eventRow(event){", "function eventRow(event){\n const html=wilkzeitBaseEventRow(event);\n const color=parent.wilkzeitSeriesColor?.(event[6]);\n if(!color)return html;\n return html.replace(/^(<div\\b[^>]*>)/, '$1<span data-series-color-mark aria-hidden=\"true\" style=\"--series-color:'+color+'\"></span>');\n}\nfunction wilkzeitBaseEventRow(event){")
    .replace("function render(){\n renderNavigation();", "let wilkzeitRenderedPage;\nfunction render(){\n if(wilkzeitRenderedPage!==page){\n  wilkzeitRenderedPage=page;\n  window.scrollTo({top:0,left:0,behavior:'instant'});\n }\n renderNavigation();")
    .replace("function home(){", "function wilkzeitTodayMeal(){\n const dayKey=sampleDay(0);\n const daysSinceAnchor=Math.round((Date.parse(dayKey)-Date.parse(mealAnchor))/86400000);\n const day=((daysSinceAnchor%7)+7)%7;\n const week=shiftDate(dayKey,-day);\n const meal=mealOverrides.get(week)?.[day];\n if(meal==null||!meals[meal])return '';\n const state=cookedMeals.get(week)?.[day];\n return `<section class=\"card wilkzeit-today-meal\"><div><strong>Heute auf dem Speiseplan</strong><div>${escapeHtml(meals[meal][0])}${state==='skipped'?' \u00b7 Ausgefallen':state===true?' \u00b7 Gekocht':''}</div></div>${go('Speiseplan','Speiseplan \u00f6ffnen')}</section>`;\n}\nfunction home(){")
    .replace("${upcomingTasks()}${gallery()}", "${upcomingTasks()}${wilkzeitTodayMeal()}${gallery()}")
