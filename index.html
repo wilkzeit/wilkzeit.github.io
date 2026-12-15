@@ -261,6 +261,7 @@ dialog[data-calendar-subscriptions]{width:min(600px,calc(100% - 16px));max-heigh
 [data-shopping-amount-layout] form{width:100%;min-width:0}
 [data-shopping-amount-label]{display:grid;gap:6px;width:100%;min-width:0}
 [data-shopping-amount-field]{display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+form#chat button[data-chat-camera]{min-width:44px;min-height:44px;padding-inline:8px}
 form#shopping{overflow-anchor:none}
 
 form#shopping[data-shopping-layout]{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:start}
@@ -767,6 +768,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ 'Im Familienchat kannst du mit „Foto aufnehmen“ direkt die Handykamera öffnen. Vor dem Senden wird das Foto angezeigt.',
  'Die Datumsfelder im Terminformular sind ausgerichtet. Von und Bis stehen wie gewohnt nebeneinander unter der Terminart. Beim Bearbeiten einer Einkaufsmenge ist das Eingabefeld breiter.',
  'Im Serientermin-Menü können alle selbst angelegten Serientermine auf einmal gelöscht werden.',
  'Kalender-Abos per ICS-Link oder Datei und Einkaufsfavoriten mit Menge, Einheit, Geschäft und Kategorie ergänzt.',
@@ -3712,17 +3714,24 @@ startMusic();
     if (send && !form.querySelector('[data-chat-photo]')) {
       const attach = button(doc,'📎','Foto anhängen');
       attach.dataset.chatPhoto = '';
+      const camera = button(doc,'📷','Foto aufnehmen');
+      camera.dataset.chatCamera = '';
+      camera.title = 'Foto aufnehmen';
       const picker = doc.createElement('input');
       picker.type='file'; picker.accept='image/*'; picker.hidden=true;
+      const capture = picker.cloneNode();
+      capture.setAttribute('capture','environment');
       attach.onclick=()=>picker.click();
-      picker.onchange=async()=>{
-        const file=picker.files[0];
-        picker.value='';
-        if (!file) return;
-        attach.disabled=true;
+      camera.onclick=()=>capture.click();
+      const preparePhoto=async input=>{
+        const file=input.files[0];
+        input.value='';
+        const token=accessToken;
+        if(!file||!token)return;
+        attach.disabled=camera.disabled=true;
         try {
           const jpeg=await encodePhoto(file);
-          if (!form.isConnected) return;
+          if(token!==accessToken||doc!==familyApp.contentDocument||!doc.querySelector('main form#chat'))return;
           const id=crypto.randomUUID();
           const preview=doc.createElement('dialog');
           const cancel=button(doc,'Abbrechen');
@@ -3733,7 +3742,11 @@ startMusic();
           publish.onclick=async()=>{
             publish.disabled=true; cancel.disabled=true;
             status.textContent='Foto wird gesendet …';
-            try { await imageRequest(id,jpeg); preview.close(); }
+            try {
+              if(token!==accessToken)throw new Error('Bitte erneut anmelden.');
+              await imageRequest(id,jpeg);
+              preview.close();
+            }
             catch(error) { status.textContent=error.message; publish.disabled=false; cancel.disabled=false; }
           };
           preview.addEventListener('cancel',event=>{if(publish.disabled)event.preventDefault();});
@@ -3742,9 +3755,11 @@ startMusic();
           doc.body.append(preview);
           preview.showModal();
         } catch(error) { doc.defaultView.alert(error.message || 'Dieses Bild konnte nicht geöffnet werden.'); }
-        finally { attach.disabled=false; }
+        finally { attach.disabled=camera.disabled=false; }
       };
-      send.before(attach,picker);
+      picker.onchange=()=>preparePhoto(picker);
+      capture.onchange=()=>preparePhoto(capture);
+      send.before(attach,camera,picker,capture);
     }
     for (const heading of doc.querySelectorAll('.chat-message-head')) {
       const message=heading.closest('.item');
