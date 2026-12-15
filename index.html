@@ -281,8 +281,9 @@ main .hero .profile-link:not(:has(.wilkzeit-home-avatar:not([hidden])))::before{
 main .hero .profile-link .dot{position:absolute;inset:auto 5px 4px auto;margin:0}
 main .hero .profile-link .wilkzeit-online-dot{position:absolute;inset:6px 5px auto auto;margin:0}
 main .upcoming.card{background:none;border:0;box-shadow:none;padding:0;margin-top:8px}
+html[data-theme=dark] main .upcoming.card{background:none}
 main .upcoming .heading{display:grid;gap:9px;margin-block:0 9px}
-main .upcoming .heading :is(h1,h2,h3){margin:0}
+main .upcoming .heading :is(h1,h2,h3){margin:0;margin-inline-start:10px}
 main .upcoming .home-calendar-link{width:100%;min-height:44px;background:linear-gradient(105deg,#894dd8,#663ab8);color:#fff;border:0;border-radius:14px;font-weight:750}
 main .upcoming .home-event{display:grid;grid-template-columns:minmax(62px,22%) minmax(0,1fr) 25px;align-items:center;gap:9px;width:100%;min-height:86px;padding:8px;margin-block:8px;border:0;border-radius:16px;text-align:left;background:#f4ebff;color:#211634;box-shadow:0 5px 12px #2919411c;--event-color:#764abf}
 main .upcoming [data-home-event-accent="1"]{background:#fff5da;--event-color:#a95d04}
@@ -822,6 +823,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ '„Als Nächstes“ ist leicht eingerückt. Im Dunkelmodus entfällt die Fläche hinter der Terminübersicht.',
  'Startseiten-Begrüßung gekürzt. To-Do, Speiseplan, Finanzen und Galerie haben Symbole. Abmelden findest du im eigenen Profil unter den Favoriten.',
  'Startseite neu gestaltet: Profilkarten in einer Reihe, größere Terminkarten und Symbole in der Navigation.',
  'Im Familienchat kannst du mit „Foto aufnehmen“ direkt die Handykamera öffnen. Vor dem Senden wird das Foto angezeigt.',
