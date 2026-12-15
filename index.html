@@ -311,6 +311,11 @@ html[data-theme=dark] .home-event-people>span{background:#272030;color:var(--ink
  body:has(.wilkzeit-navigation) main{padding-bottom:calc(78px + env(safe-area-inset-bottom))}
 }
 
+main .hero :is([data-home-logout],.hero-logout,button[aria-label="Abmelden"],button[title="Abmelden"]){display:none!important}
+[data-profile-logout]{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin-block:3px 8px}
+[data-profile-logout] svg{width:21px;height:21px}
+.wilkzeit-more-panel button{position:relative;min-height:44px}
+.wilkzeit-more-panel [data-gallery-shortcut]{display:grid;justify-items:center;gap:2px;font-size:clamp(10px,2.8vw,13px)}
 form#shopping{overflow-anchor:none}
 
 form#shopping[data-shopping-layout]{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:start}
@@ -817,6 +822,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ 'Startseiten-Begrüßung gekürzt. To-Do, Speiseplan, Finanzen und Galerie haben Symbole. Abmelden findest du im eigenen Profil unter den Favoriten.',
  'Startseite neu gestaltet: Profilkarten in einer Reihe, größere Terminkarten und Symbole in der Navigation.',
  'Im Familienchat kannst du mit „Foto aufnehmen“ direkt die Handykamera öffnen. Vor dem Senden wird das Foto angezeigt.',
  'Die Datumsfelder im Terminformular sind ausgerichtet. Von und Bis stehen wie gewohnt nebeneinander unter der Terminart. Beim Bearbeiten einer Einkaufsmenge ist das Eingabefeld breiter.',
@@ -1388,7 +1394,7 @@ async function galleryAction(action,args={}){
 function updateGalleryBadge(){
  const button=familyApp.contentDocument?.querySelector('[data-gallery-shortcut]');
  if(!button)return;
- button.querySelector('span').hidden=!galleryPreferences.unread;
+ button.querySelector('[data-gallery-new]').hidden=!galleryPreferences.unread;
  const label=galleryPreferences.unread?'Galerie – neue Bilder':'Galerie';
  if(button.title!==label){
   button.title=label;
@@ -1415,7 +1421,7 @@ function installGalleryShortcut(frame){
  const button=frame.createElement('button');
  button.type='button';
  button.dataset.galleryShortcut='';
- button.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="9" r="1.5"/><path d="m4 17 5-5 3 3 4-5 5 6"/></svg><span hidden aria-hidden="true"></span>';
+ button.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="9" r="1.5"/><path d="m4 17 5-5 3 3 4-5 5 6"/></svg><span data-gallery-new hidden aria-hidden="true"></span>';
  finance.before(button);
  button.append(frame.createTextNode('Galerie'));
  updateGalleryBadge();
@@ -1501,6 +1507,12 @@ function installProfileGallery(frame){
  const facts=panel.querySelector("[data-profile-facts]");
  if(facts)facts.after(details);
  else panel.append(details);
+ const logout=frame.createElement('button');
+ logout.type='button';
+ logout.dataset.profileLogout='';
+ logout.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H4v16h6m-2-8h12m-5-5 5 5-5 5"/></svg><span>Abmelden</span>';
+ logout.addEventListener('click',()=>{if(frame.defaultView.confirm('Möchtest du dich wirklich abmelden?'))signOut()});
+ details.after(logout);
  async function loadFavorites(){
   content.textContent='Favoriten werden geladen …';
   try{
@@ -3313,6 +3325,7 @@ async function openFamilySession(token,deadline,expiresAt,keep=null){
   const shoppingFocusGuard="!['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName)";
   const shoppingDraftGuard="!document.activeElement?.closest('form#shopping')&&!document.querySelector('form#shopping [data-shopping-category-picker][open]')&&!document.querySelector('form#shopping input[name=title]')?.value&&!document.querySelector('form#shopping input[name=amount]')?.value";
   const familyHtml=familySource
+   .replace(/<p[^>]*>\s*Was steht bei uns an\?\s*<\/p>/i,'')
    .replace("function eventRow(event){", "function eventRow(event){\n const html=wilkzeitBaseEventRow(event);\n const color=parent.wilkzeitSeriesColor?.(event[6]);\n if(!color)return html;\n return html.replace(/^(<div\\b[^>]*>)/, '$1<span data-series-color-mark aria-hidden=\"true\" style=\"--series-color:'+color+'\"></span>');\n}\nfunction wilkzeitBaseEventRow(event){")
    .replace("function render(){\n renderNavigation();", "let wilkzeitRenderedPage;\nfunction render(){\n if(wilkzeitRenderedPage!==page){\n  wilkzeitRenderedPage=page;\n  window.scrollTo({top:0,left:0,behavior:'instant'});\n }\n renderNavigation();")
    .replace("function home(){", "function wilkzeitTodayMeal(){\n const dayKey=sampleDay(0);\n const daysSinceAnchor=Math.round((Date.parse(dayKey)-Date.parse(mealAnchor))/86400000);\n const day=((daysSinceAnchor%7)+7)%7;\n const week=shiftDate(dayKey,-day);\n const meal=mealOverrides.get(week)?.[day];\n if(meal==null||!meals[meal])return '';\n const state=cookedMeals.get(week)?.[day];\n return `<section class=\"card wilkzeit-today-meal\"><div><strong>Heute auf dem Speiseplan</strong><div>${escapeHtml(meals[meal][0])}${state==='skipped'?' \u00b7 Ausgefallen':state===true?' \u00b7 Gekocht':''}</div></div>${go('Speiseplan','Speiseplan \u00f6ffnen')}</section>`;\n}\nfunction home(){")
@@ -3331,7 +3344,7 @@ async function openFamilySession(token,deadline,expiresAt,keep=null){
    .replace('<select name="unit"><option>Stück</option><option>g</option>', '<select name="unit"><option>Stück</option><option>6er</option><option>g</option>')
    .replace("!['Stück','g','kg','ml','l'].includes(unit)", "!['Stück','6er','g','kg','ml','l'].includes(unit)")
    .replace('field.form.elements.newCategory.focus()', 'field.form.elements.newCategory.focus({preventScroll:true})')
-   .replace("const html=`<div class=\"nav-primary\">${tabs.slice(0,4).join('')}</div><div class=\"nav-secondary\">${tabs.slice(4).join('')}</div>`;\n if(nav.innerHTML!==html)nav.innerHTML=html;", "const navIcons={\n  Start:'<path d=\"M3 11 12 3l9 8v9h-6v-6H9v6H3z\"/>',\n  Chat:'<path d=\"M21 11.5a8.5 8.5 0 0 1-8.5 8.5 9 9 0 0 1-3.8-.8L3 21l1.8-5.3A8.5 8.5 0 1 1 21 11.5Z\"/>',\n  Kalender:'<rect x=\"3\" y=\"5\" width=\"18\" height=\"16\" rx=\"3\"/><path d=\"M7 3v4m10-4v4M3 10h18m-14 4h2m4 0h2m-8 3h2m4 0h2\"/>',\n  Einkauf:'<path d=\"M2 4h3l3 11h10l3-8H6\"/><circle cx=\"9\" cy=\"20\" r=\"1\"/><circle cx=\"18\" cy=\"20\" r=\"1\"/>',\n  Mehr:'<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M8 12h.01m4 0h.01m4 0h.01\"/>'\n };\n const navLabel=name=>`<span class=\"home-nav-label\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">${navIcons[name]}</svg><span>${name}</span></span>`;\n const html=`${tabs[0].replace(/<span class=\"nav-house\"[^>]*><\\/span>/,navLabel('Start'))}${tabs[1].replace('>Chat','>'+navLabel('Chat'))}${tabs[2].replace('>Kalender','>'+navLabel('Kalender'))}${tabs[5].replace('>Einkaufsliste','>'+navLabel('Einkauf'))}<details class=\"wilkzeit-more\"><summary>${navLabel('Mehr')}</summary><div class=\"wilkzeit-more-panel\">${tabs[4]}${tabs[3]}${tabs[6]}</div></details>`;\n nav.classList.add('wilkzeit-navigation');\n const copy=nav.cloneNode(true);\n copy.querySelector('[data-gallery-shortcut]')?.remove();\n copy.querySelector('.wilkzeit-more')?.removeAttribute('open');\n const template=document.createElement('template');\n template.innerHTML=html;\n if(copy.innerHTML!==template.innerHTML){\n  const wasOpen=nav.querySelector('.wilkzeit-more')?.open;\n  nav.replaceChildren(template.content);\n  nav.querySelector('.wilkzeit-more').open=Boolean(wasOpen);\n }\n nav.onclick=event=>{\n  if(event.target.closest('button'))nav.querySelector('.wilkzeit-more').open=false;\n };")
+   .replace("const html=`<div class=\"nav-primary\">${tabs.slice(0,4).join('')}</div><div class=\"nav-secondary\">${tabs.slice(4).join('')}</div>`;\n if(nav.innerHTML!==html)nav.innerHTML=html;", "const navIcons={\n  Start:'<path d=\"M3 11 12 3l9 8v9h-6v-6H9v6H3z\"/>',\n  Chat:'<path d=\"M21 11.5a8.5 8.5 0 0 1-8.5 8.5 9 9 0 0 1-3.8-.8L3 21l1.8-5.3A8.5 8.5 0 1 1 21 11.5Z\"/>',\n  Kalender:'<rect x=\"3\" y=\"5\" width=\"18\" height=\"16\" rx=\"3\"/><path d=\"M7 3v4m10-4v4M3 10h18m-14 4h2m4 0h2m-8 3h2m4 0h2\"/>',\n  Einkauf:'<path d=\"M2 4h3l3 11h10l3-8H6\"/><circle cx=\"9\" cy=\"20\" r=\"1\"/><circle cx=\"18\" cy=\"20\" r=\"1\"/>',\n  'To-Do':'<rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"3\"/><path d=\"m8 12 3 3 5-6\"/>',\n  Speiseplan:'<path d=\"M4 3v6a3 3 0 0 0 6 0V3M7 3v18m13 0V3c-3 2-4 5-4 9h4\"/>',\n  Finanzen:'<rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"3\"/><path d=\"M16 10h5v5h-5a2.5 2.5 0 0 1 0-5Z\"/>',\n  Mehr:'<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M8 12h.01m4 0h.01m4 0h.01\"/>'\n };\n const navLabel=name=>`<span class=\"home-nav-label\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">${navIcons[name]}</svg><span>${name}</span></span>`;\n const html=`${tabs[0].replace(/<span class=\"nav-house\"[^>]*><\\/span>/,navLabel('Start'))}${tabs[1].replace('>Chat','>'+navLabel('Chat'))}${tabs[2].replace('>Kalender','>'+navLabel('Kalender'))}${tabs[5].replace('>Einkaufsliste','>'+navLabel('Einkauf'))}<details class=\"wilkzeit-more\"><summary>${navLabel('Mehr')}</summary><div class=\"wilkzeit-more-panel\">${tabs[4].replace('>Speiseplan','>'+navLabel('Speiseplan'))}${tabs[3].replace('>To-Do','>'+navLabel('To-Do'))}${tabs[6].replace('>Finanzen','>'+navLabel('Finanzen'))}</div></details>`;\n nav.classList.add('wilkzeit-navigation');\n const copy=nav.cloneNode(true);\n copy.querySelector('[data-gallery-shortcut]')?.remove();\n copy.querySelector('.wilkzeit-more')?.removeAttribute('open');\n const template=document.createElement('template');\n template.innerHTML=html;\n if(copy.innerHTML!==template.innerHTML){\n  const wasOpen=nav.querySelector('.wilkzeit-more')?.open;\n  nav.replaceChildren(template.content);\n  nav.querySelector('.wilkzeit-more').open=Boolean(wasOpen);\n }\n nav.onclick=event=>{\n  if(event.target.closest('button'))nav.querySelector('.wilkzeit-more').open=false;\n };")
    .replaceAll(shoppingFocusGuard,shoppingFocusGuard+'&&'+shoppingDraftGuard).replace(/\bconst(\s+mealAnchor\s*=)/,'let$1')
    .replace(/function mealPlan\(\)\s*\{[\s\S]*?(?=const recipeDialog)/,part=>part.replaceAll('weekdays[day]','wilkzeitMealWeekday(day)'))
    .replace(/<\/body>/i,()=>'<script>'+upcomingScript+mealStartScript+calendarSearchScript+"\nwindow.wilkzeitSelectedCalendarDay=()=>selected;"+'</scr'+'ipt></body>');
