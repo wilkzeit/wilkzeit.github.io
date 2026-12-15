@@ -767,7 +767,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
- 'Im Terminformular stehen Datum und Uhrzeit zusammen. Beim Bearbeiten einer Einkaufsmenge ist das Eingabefeld breiter.',
+ 'Die Datumsfelder im Terminformular sind ausgerichtet. Von und Bis stehen wie gewohnt nebeneinander unter der Terminart. Beim Bearbeiten einer Einkaufsmenge ist das Eingabefeld breiter.',
  'Im Serientermin-Menü können alle selbst angelegten Serientermine auf einmal gelöscht werden.',
  'Kalender-Abos per ICS-Link oder Datei und Einkaufsfavoriten mit Menge, Einheit, Geschäft und Kategorie ergänzt.',
  'Schichtpläne lassen sich im Familienkalender teilen. Ein vorhandener Geräteplan kann übernommen werden.',
@@ -2849,7 +2849,6 @@ function arrangeCalendarEntryFields(frame){
   if(!start||!end||!timeBlock||!timeBlock.contains(times[1])||![start,end,timeBlock,participant].every(field=>field.parentElement===start.parentElement))continue;
   start.dataset.calendarDateLabel='';
   end.dataset.calendarDateLabel='';
-  end.after(timeBlock);
   form.dataset.calendarEntryLayout='';
  }
 }
