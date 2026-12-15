@@ -750,6 +750,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ 'Schichtpläne lassen sich im Familienkalender teilen. Ein vorhandener Geräteplan kann übernommen werden.',
  'Kalendermenü neu geordnet. Ferien & Feiertage stehen neben dem Schichtplan. Die Farblegende steht darunter.',
  'Eigene Serientermine können farblich markiert werden. Die Halbränder stehen gemeinsam unten: Schicht, Schulferien, Feiertag.',
  'Jede Schicht hat eine frei wählbare Farbe. Die Farbe erscheint als Halbrand am Kalendertag und in der Liste der Schichten. Die Legende im Kalendermenü erklärt die Farben.',
@@ -2241,6 +2242,36 @@ function openCalendarSeries(frame){
  frame.body.append(dialog);
  dialog.showModal();
 }
+function visibleShiftPlans(state){
+ const plans=state.shiftPlans??[];
+ return plans.some(item=>item.owner===calendarOwner)||!state.settings.shift?plans:
+  [...plans,{owner:calendarOwner,name:activeProfileName,revision:0,plan:state.settings.shift}];
+}
+async function refreshSharedShifts(frame,state){
+ if(state.shiftLoading)return state.shiftLoading;
+ if(frame!==familyApp.contentDocument||!accessToken)return false;
+ const token=accessToken;
+ const version=state.shiftWriteVersion??0;
+ const pending=(async()=>{
+  try{
+   const response=await request('/rest/v1/rpc/wilkzeit_shift_sync',{},token);
+   if(!response.ok)throw new Error('Schichtpläne konnten nicht geladen werden.');
+   const result=await response.json();
+   if(accessToken!==token||frame!==familyApp.contentDocument)return false;
+   if(version!==(state.shiftWriteVersion??0))return true;
+   state.shiftPlans=result.plans;
+   refreshCalendarOverlays(frame,state);
+   return true;
+  }catch{return false}
+ })().finally(()=>{if(state.shiftLoading===pending)state.shiftLoading=null});
+ state.shiftLoading=pending;
+ return pending;
+}
+setInterval(()=>{
+ const frame=accessToken&&familyApp.contentDocument;
+ const state=frame&&calendarMenus.get(frame);
+ if(state&&frame.querySelector('main [data-calendar-menu]'))refreshSharedShifts(frame,state);
+},30000);
 function installCalendarMenu(frame){
  const heading=frame.querySelector('main h1');
  if(heading?.textContent.trim()!=='Kalender')return;
@@ -2248,6 +2279,7 @@ function installCalendarMenu(frame){
  if(!state){
   state={settings:readCalendarSettings()};
   calendarMenus.set(frame,state);
+  refreshSharedShifts(frame,state);
  }
  let menu=heading.parentElement.querySelector('[data-calendar-menu]');
  if(!menu){
@@ -2257,7 +2289,7 @@ function installCalendarMenu(frame){
   heading.after(menu);
   for(const [selector,open] of [
    ['[data-calendar-series-action]',()=>openCalendarSeries(frame)],
-   ['[data-calendar-shifts-action]',()=>openCalendarShifts(frame,state)],
+   ['[data-calendar-shifts-action]',async()=>{await refreshSharedShifts(frame,state);if(frame===familyApp.contentDocument)openCalendarShifts(frame,state)}],
    ['[data-calendar-regions-action]',()=>openCalendarRegions(frame,state)]
   ]){
    menu.querySelector(selector).addEventListener('click',()=>{menu.open=false;open()});
@@ -2313,12 +2345,21 @@ function openCalendarShifts(frame,state){
  existing?.remove();
  const dialog=frame.createElement('dialog');
  dialog.dataset.calendarShifts='';
- dialog.innerHTML='<h2>Schichtplan</h2><form method="dialog"><p>Jede Zeile steht für eine Woche. Nach der letzten Woche beginnt der Rhythmus wieder von vorn. Die Einstellung wird auf diesem Gerät gespeichert.</p><label>Sonntag der ersten Schichtwoche <input type="date" name="anchor" required></label><div data-shift-rows></div><button type="button" data-add-shift>Woche hinzufügen</button><p role="status"></p><div class="row"><button value="save">Speichern</button><button value="remove" formnovalidate>Ausblenden</button><button value="cancel" formnovalidate>Schließen</button></div></form>';
+ dialog.innerHTML='<h2>Schichtplan</h2><form method="dialog"><p>Jede Zeile steht für eine Woche. Nach der letzten Woche beginnt der Rhythmus wieder von vorn. Beim Teilen sehen angemeldete Familienmitglieder deinen Schichtplan.</p><label>Sonntag der ersten Schichtwoche <input type="date" name="anchor" required></label><div data-shift-rows></div><button type="button" data-add-shift>Woche hinzufügen</button><p role="status"></p><div class="row"><button value="save">Speichern &amp; teilen</button><button value="remove" formnovalidate>Aus Kalender entfernen</button><button value="cancel" formnovalidate>Schließen</button></div></form>';
  const form=dialog.querySelector('form');
  const rows=form.querySelector('[data-shift-rows]');
  const anchor=form.elements.anchor;
  const status=form.querySelector('[role="status"]');
- anchor.value=state.settings.shift?.anchor??'';
+ const own=visibleShiftPlans(state).find(item=>item.owner===calendarOwner);
+ const local=state.settings.shift;
+ const revision=own?.revision??0;
+ const startingPlan=own?.plan;
+ const buttons=[...form.querySelectorAll('button[value=save],button[value=remove]')];
+ if(!state.shiftPlans)status.textContent='Der Familienkalender konnte nicht geladen werden. Öffne den Schichtplan erneut, wenn die Verbindung wieder da ist.';
+ else if(!revision&&local)status.textContent='Dein Geräteplan ist vorausgefüllt. Mit „Speichern & teilen“ übernimmst du ihn in den Familienkalender.';
+ for(const button of buttons)button.disabled=!state.shiftPlans;
+ buttons[1].hidden=!startingPlan;
+ anchor.value=startingPlan?.anchor??'';
  function addRow(row){
   const fieldset=frame.createElement('fieldset');
   fieldset.innerHTML='<label>Schicht <input name="name" required maxlength="45"></label><label>Von <input name="start" type="time" required></label><label>Bis <input name="end" type="time" required></label><label>Farbe <input name="color" type="color"></label><div class="calendar-shift-days"></div><button type="button">Woche entfernen</button>';
@@ -2336,38 +2377,62 @@ function openCalendarShifts(frame,state){
   fieldset.querySelector('button').addEventListener('click',()=>fieldset.remove());
   rows.append(fieldset);
  }
- const initial=state.settings.shift?.rows??calendarShiftDefaults;
+ const initial=startingPlan?.rows??calendarShiftDefaults;
  initial.forEach(addRow);
  form.querySelector('[data-add-shift]').addEventListener('click',()=>addRow({name:'',start:'06:00',end:'14:00',days:[1,2,3,4,5]}));
- form.addEventListener('submit',event=>{
+ form.addEventListener('submit',async event=>{
   const action=event.submitter?.value;
   if(action==='cancel')return;
-  const next={...state.settings};
-  if(action==='remove') delete next.shift;
-  else{
+  event.preventDefault();
+  if(buttons[0].disabled)return;
+  let plan=null;
+  if(action!=='remove'){
    const schedule=[...rows.children].map(row=>({
     name:row.querySelector('[name=name]').value.trim(),start:row.querySelector('[name=start]').value,
     end:row.querySelector('[name=end]').value,color:calendarShiftColor({color:row.querySelector('[name=color]').value}),days:[...row.querySelectorAll('input:checked')].map(input=>Number(input.value))
    }));
-   if(!schedule.length||schedule.some(row=>!row.name||row.start===row.end)||new Date(anchor.value).getUTCDay()!==0){
+   if(!schedule.length||schedule.length>52||schedule.some(row=>!row.name||row.start===row.end)||new Date(anchor.value).getUTCDay()!==0){
     event.preventDefault();
-    status.textContent='Wähle einen Sonntag, mindestens eine Woche und unterschiedliche Start- und Endzeiten.';
+    status.textContent='Wähle einen Sonntag, 1 bis 52 Wochen und unterschiedliche Start- und Endzeiten.';
     return;
    }
-   next.shift={anchor:anchor.value,rows:schedule};
+   plan={anchor:anchor.value,rows:schedule};
   }
-  if(!saveCalendarSettings(next)){event.preventDefault();status.textContent='Der Schichtplan konnte nicht gespeichert werden.';return}
-  state.settings=next;
-  refreshCalendarOverlays(frame,state);
+  const token=accessToken;
+  for(const button of buttons)button.disabled=true;
+  status.textContent='Wird gespeichert …';
+  state.shiftWriteVersion=(state.shiftWriteVersion??0)+1;
+  try{
+   const response=await request('/rest/v1/rpc/wilkzeit_shift_sync',{p_revision:revision,p_plan:plan},token);
+   if(!response.ok)throw new Error('Speicherung nicht erreichbar');
+   const result=await response.json();
+   if(accessToken!==token||frame!==familyApp.contentDocument)return;
+   if(result.conflict){
+    status.textContent='Dein Schichtplan wurde auf einem anderen Gerät geändert. Öffne ihn erneut, bevor du speicherst.';
+    await refreshSharedShifts(frame,state);
+    return;
+   }
+   state.shiftPlans=result.plans;
+   const settings=readCalendarSettings();
+   delete settings.shift;
+   saveCalendarSettings(settings);
+   state.settings=settings;
+   refreshCalendarOverlays(frame,state);
+   dialog.close();
+  }catch{
+   status.textContent='Der Schichtplan konnte nicht gespeichert werden. Versuche es erneut.';
+   for(const button of buttons)button.disabled=false;
+  }
  });
  frame.body.append(dialog);
  dialog.showModal();
 }
-function refreshCalendarLegend(frame,menu,settings){
+function refreshCalendarLegend(frame,menu,state){
  const legend=menu.querySelector('[data-calendar-legend]');
- const shifts=settings.shift?.rows??calendarShiftDefaults;
+ const plans=visibleShiftPlans(state).filter(item=>item.plan);
+ const shifts=plans.length?plans.flatMap(item=>item.plan.rows.map(row=>({...row,label:plans.length>1||item.owner!==calendarOwner?item.name+' · '+row.name:row.name}))):calendarShiftDefaults;
  const items=[
-  ...shifts.map(row=>({name:row.name,color:calendarShiftColor(row)})),
+  ...shifts.map(row=>({name:row.label??row.name,color:calendarShiftColor(row)})),
   {name:'Schulferien',color:'#4f9bdc'},
   {name:'Feiertag',color:'#e48a39'},
   {name:'Heute',color:'#8e60cf',today:true}
@@ -2399,7 +2464,7 @@ function refreshCalendarOverlays(frame,state){
  const end=dates.at(-1)??selected;
  if(!start||!end)return;
  const settings=state.settings;
- refreshCalendarLegend(frame,menu,settings);
+ refreshCalendarLegend(frame,menu,state);
  const needsData=settings.school?.length||settings.public?.length;
  if(needsData&&!regionalCalendarData&&!regionalCalendarPending){
   regionalCalendarPending=fetch('./wilkzeit-regionen.json').then(response=>{
@@ -2413,7 +2478,11 @@ function refreshCalendarOverlays(frame,state){
    refreshCalendarOverlays(frame,state);
   });
  }
- const entries=[...regionalEntries(regionalCalendarData,settings,start,end),...shiftEntries(settings.shift,start,end)]
+ const plans=visibleShiftPlans(state);
+ const sharedEntries=plans.flatMap(item=>shiftEntries(item.plan,start,end).map(entry=>({
+  ...entry,title:item.owner===calendarOwner?entry.title:item.name+' · '+entry.title
+ })));
+ const entries=[...regionalEntries(regionalCalendarData,settings,start,end),...sharedEntries]
   .sort((a,b)=>a.from.localeCompare(b.from)||a.title.localeCompare(b.title,'de'));
  for(const cell of cells){
   const date=cell.dataset.day;
