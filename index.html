@@ -255,6 +255,12 @@ dialog[data-calendar-subscriptions]{width:min(600px,calc(100% - 16px));max-heigh
 [data-calendar-subscriptions] label input{width:100%;min-width:0}
 [data-calendar-subscriptions] li span{padding-inline-start:6px}
 [data-layer-kind=ics]::marker{color:var(--ics-color)}
+[data-calendar-entry-layout] [data-calendar-date-label]{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);align-items:center;gap:8px;width:100%}
+[data-calendar-date-label] input{width:100%;min-width:0;box-sizing:border-box}
+[data-shopping-amount-layout]{box-sizing:border-box;width:min(480px,calc(100% - 24px))}
+[data-shopping-amount-layout] form{width:100%;min-width:0}
+[data-shopping-amount-label]{display:grid;gap:6px;width:100%;min-width:0}
+[data-shopping-amount-field]{display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box}
 form#shopping{overflow-anchor:none}
 
 form#shopping[data-shopping-layout]{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:start}
@@ -761,6 +767,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ 'Im Terminformular stehen Datum und Uhrzeit zusammen. Beim Bearbeiten einer Einkaufsmenge ist das Eingabefeld breiter.',
  'Im Serientermin-Menü können alle selbst angelegten Serientermine auf einmal gelöscht werden.',
  'Kalender-Abos per ICS-Link oder Datei und Einkaufsfavoriten mit Menge, Einheit, Geschäft und Kategorie ergänzt.',
  'Schichtpläne lassen sich im Familienkalender teilen. Ein vorhandener Geräteplan kann übernommen werden.',
@@ -2827,6 +2834,37 @@ function openCalendarSubscriptions(frame,state){
  frame.body.append(dialog);
  dialog.showModal();
 }
+function arrangeCalendarEntryFields(frame){
+ const main=frame.querySelector('main');
+ if(main?.querySelector('h1')?.textContent.trim()!=='Kalender')return;
+ for(const form of main.querySelectorAll('form')){
+  if(form.hasAttribute('data-calendar-entry-layout'))continue;
+  const dates=[...form.querySelectorAll('input[type=date]')];
+  const times=[...form.querySelectorAll('input[type=time]')];
+  const participant=[...form.querySelectorAll('fieldset')].find(fieldset=>fieldset.querySelector('legend')?.textContent.trim()==='Teilnehmer');
+  if(dates.length!==2||times.length!==2||!participant)continue;
+  const start=dates[0].closest('label');
+  const end=dates[1].closest('label');
+  const timeBlock=times[0].closest('fieldset');
+  if(!start||!end||!timeBlock||!timeBlock.contains(times[1])||![start,end,timeBlock,participant].every(field=>field.parentElement===start.parentElement))continue;
+  start.dataset.calendarDateLabel='';
+  end.dataset.calendarDateLabel='';
+  end.after(timeBlock);
+  form.dataset.calendarEntryLayout='';
+ }
+}
+function arrangeShoppingAmountDialog(frame){
+ for(const dialog of frame.querySelectorAll('dialog[open]:not([data-shopping-amount-layout])')){
+  if(![...dialog.querySelectorAll('h1,h2,h3')].some(title=>title.textContent.trim()==='Menge bearbeiten'))continue;
+  const field=dialog.querySelector('input:not([type]),input[type=text]');
+  if(!field)continue;
+  const label=field.closest('label');
+  if(label)label.dataset.shoppingAmountLabel='';
+  field.placeholder='z. B. 600 g';
+  field.dataset.shoppingAmountField='';
+  dialog.dataset.shoppingAmountLayout='';
+ }
+}
 function drawOnlineRings(){
  syncProfilePush();
  for(const row of document.querySelectorAll('#family-list [data-member-name]')){
@@ -2847,6 +2885,8 @@ function drawOnlineRings(){
  showCalendarDelete(frame);
  installCalendarSearch(frame);
  installCalendarMenu(frame);
+ arrangeCalendarEntryFields(frame);
+ arrangeShoppingAmountDialog(frame);
  decorateGallery(frame);
  showMealStart(frame);
  installChatScrolling(frame);
