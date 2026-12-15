@@ -270,7 +270,7 @@ body:has(main .hero) header.top .brand{margin-inline:auto}
 body:has(main .hero) header.top .brand-paws{width:53px;height:53px}
 body:has(main .hero) header.top .brand-paw:first-child{inset:5px auto auto 4px;transform:scale(1.12)}
 body:has(main .hero) header.top .brand-paw:nth-child(2){display:none}
-body:has(main .hero) main .hero{border:0;box-shadow:none;background:none;padding:8px 0 0;margin-block:0 12px}
+body:has(main .hero) main .hero{border:0;box-shadow:none;background:none;padding:8px 0 0;margin-block:clamp(-28px,-7vw,-20px) 12px}
 body:has(main .hero) main .hero h1{font-size:clamp(31px,7vw,50px);margin-block:0 2px;margin-inline-start:10px}
 body:has(main .hero) main .hero p{margin-block:0 12px;color:var(--muted)}
 main .hero .people:has(.profile-link){display:grid;grid-template-columns:repeat(7,minmax(45px,1fr));gap:4px;overflow-x:auto;padding:3px 1px 9px;margin:0}
@@ -822,6 +822,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ 'Auf der Startseite steht die Begrüßung näher am Wilkzeit-Logo.',
  'Der zusätzliche Button „Kalender öffnen“ unter „Als Nächstes“ entfällt.',
  'Die Begrüßung und „Als Nächstes“ beginnen auf derselben Linie.',
  '„Als Nächstes“ ist leicht eingerückt. Im Dunkelmodus entfällt die Fläche hinter der Terminübersicht.',
