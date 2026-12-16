@@ -830,6 +830,53 @@ header [data-wilkzeit-wordmark] > .brand-paws .brand-paw:nth-child(2){display:bl
  header [data-wilkzeit-wordmark] > .brand-paws .brand-paw:first-child{transform:rotate(-12deg) scale(.86)}
  header [data-wilkzeit-wordmark] > .brand-paws .brand-paw:nth-child(2){transform:rotate(5deg) scale(.86)}
 }
+html:has([data-finance-dashboard]) body{background:linear-gradient(125deg,#eadff8,#f7eff8 48%,#e1f3ee 80%,#fff0dc)}
+[data-finance-dashboard]{--fin-ink:#221b33;--fin-purple:#53358f;--fin-muted:#655875;--fin-border:#ddcceb;--fin-card:#fdfbfc;--fin-soft:#f5eefb;--fin-good:#206650;--fin-bad:#90345f;color:var(--fin-ink);font-family:system-ui,sans-serif}
+html[data-theme=dark] body:has([data-finance-dashboard]){background:linear-gradient(125deg,#30233e,#292333 55%,#1e3331)}
+html[data-theme=dark] [data-finance-dashboard]{--fin-ink:#f6efff;--fin-purple:#d8baff;--fin-muted:#cdbedb;--fin-border:#5b466b;--fin-card:#302738;--fin-soft:#3c2c48;--fin-good:#9ae5c5;--fin-bad:#ffaaca}
+[data-finance-dashboard] *{box-sizing:border-box}
+[data-finance-dashboard] .fin-head,[data-finance-dashboard] .fin-row,[data-finance-dashboard] .fin-period{display:flex;align-items:center;justify-content:space-between;gap:8px}
+[data-finance-dashboard] h1,[data-finance-dashboard] h2{color:inherit;margin:0;font-weight:800;line-height:1.13}
+[data-finance-dashboard] h1{font-size:clamp(25px,7vw,46px)}
+[data-finance-dashboard] h2{font-size:clamp(16px,4.2vw,27px);margin-bottom:10px}
+[data-finance-dashboard] button{margin:0;font:inherit;font-weight:750;color:var(--fin-purple)}
+[data-finance-dashboard] .fin-button{min-height:40px;padding:8px 10px;border:1px solid var(--fin-border);border-radius:12px;background:var(--fin-soft);font-size:clamp(11px,3vw,16px)}
+[data-finance-dashboard] .fin-primary,[data-finance-dashboard] .fin-tabs [aria-pressed=true]{color:white;background:linear-gradient(140deg,#7043b4,#4d3189);border-color:transparent}
+[data-finance-dashboard] .fin-head .fin-button{min-width:33%}
+[data-finance-dashboard] .fin-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin-top:6px}
+[data-finance-dashboard] .fin-tabs button:not([aria-pressed=true]){background:var(--fin-card)}
+[data-finance-dashboard] .fin-period{min-height:36px;color:var(--fin-purple);font-weight:750;font-size:.84rem;margin:2px 0}
+[data-finance-dashboard] .fin-link{border:0;background:none;padding:0;box-shadow:none;text-align:start;min-height:0}
+[data-finance-dashboard] .fin-month{display:flex;align-items:center;gap:5px}
+[data-finance-dashboard] .fin-month button{min-width:22px;min-height:30px;text-align:center}
+[data-finance-dashboard] .fin-card{border:1px solid var(--fin-border);border-radius:17px;padding:clamp(12px,3.55vw,24px);background:var(--fin-card);margin:0 0 11px}
+[data-finance-dashboard] .fin-summary{background:linear-gradient(145deg,var(--fin-soft),color-mix(in srgb,var(--fin-soft) 46%,var(--fin-card)))}
+[data-finance-dashboard] .fin-amount{display:block;color:var(--fin-purple);font-weight:800;font-size:clamp(34px,9.7vw,68px);line-height:1.12;margin:7px 0 3px}
+[data-finance-dashboard] .fin-muted{color:var(--fin-muted);font-size:clamp(11px,3vw,16px)}
+[data-finance-dashboard] .fin-divider{border-top:1px solid var(--fin-border);padding-top:6px;margin-top:9px}
+[data-finance-dashboard] .fin-summary .fin-row{padding:6px 0}
+[data-finance-dashboard] .fin-row strong:last-child{white-space:nowrap}
+[data-finance-dashboard] .fin-good{color:var(--fin-good)}
+[data-finance-dashboard] .fin-bad{color:var(--fin-bad)}
+[data-finance-dashboard] .fin-progress{height:7px;border-radius:20px;overflow:hidden;background:var(--fin-soft);margin:6px 0 0}
+[data-finance-dashboard] .fin-progress span{display:block;height:100%;border-radius:inherit;background:currentColor}
+[data-finance-dashboard] .fin-budget{display:block;width:100%;color:var(--fin-ink);margin:10px 0 18px;font-size:clamp(11px,3vw,16px)}
+[data-finance-dashboard] .fin-entry{padding:12px 0}
+[data-finance-dashboard] .fin-entry+.fin-entry{border-top:1px solid var(--fin-border)}
+[data-finance-dashboard] button.fin-entry{width:100%;color:var(--fin-ink)}
+[data-finance-dashboard] .fin-entry .fin-muted{display:block;margin-top:3px;font-weight:400}
+[data-finance-dashboard] .fin-date{display:grid;place-items:center;align-content:center;flex:none;width:40px;height:40px;border-radius:10px;background:var(--fin-soft);color:var(--fin-purple)}
+[data-finance-dashboard] .fin-date small{font-size:.64rem}
+[data-finance-dashboard] .fin-grow{flex:1}
+[data-finance-dashboard] .fin-wide{width:100%;display:block}
+[data-finance-dashboard] .fin-card .fin-wide{margin-top:14px}
+[data-finance-dashboard] p{margin:8px 0}
+[data-finance-dashboard] dialog{width:min(92vw,460px);color:var(--fin-ink);background:var(--fin-card);border:1px solid var(--fin-border);border-radius:16px}
+[data-finance-dashboard] dialog form{display:grid;gap:9px;margin:0}
+[data-finance-dashboard] dialog label{display:grid;gap:4px}
+[data-finance-dashboard] dialog :is(input,select){width:100%;margin:0}
+[data-finance-dashboard] dialog [role=status]:empty{display:none}
+main:has(>[data-finance-dashboard]){width:min(calc(100% - 34px),790px);padding-inline:0;margin-inline:auto}
 </style>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="./wilkzeit-192.png">
@@ -1272,6 +1319,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ '17. Dezember 2026 · Finanzen hat drei Ansichten für Monat, Fixkosten und Rücklagen sowie Einkaufsplanung.',
  '16. Dezember 2026 · Das Tagesessen steht auf der Startseite über den Aufgaben. Ein Tipp auf das Gericht führt zum Rezept im Speiseplan.',
  'Im Familienchat stehen Name und Uhrzeit einer Nachricht in derselben Zeile.',
  'Das Wilkzeit-Logo im Familienchat erscheint wie auf der Startseite.',
@@ -4687,6 +4735,246 @@ function attachFamilyWordmark(frame){
  const paws=brand.querySelector('.brand-paws');
  if(paws && paws.parentElement!==word)word.prepend(paws);
 }
+const financeDashboards=new WeakMap();
+const financeMoney=new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR',minimumFractionDigits:0,maximumFractionDigits:2});
+const financeMonth=new Intl.DateTimeFormat('de-DE',{month:'long',year:'numeric',timeZone:'UTC'});
+const financeDate=new Intl.DateTimeFormat('de-DE',{day:'numeric',month:'short',timeZone:'UTC'});
+const financeToday=()=>wilkzeitCalendarNow().today;
+const financeCents=value=>Math.round(Number(value)*100)||0;
+const financeEuro=cents=>financeMoney.format(cents/100);
+const financeMonthDate=month=>new Date(month+'-01T12:00:00Z');
+const financeCategories=['Lebensmittel','Mobilität','Freizeit'];
+const financeTabs=['Monat','Fix & Sparen','Einkaufsplan'];
+async function financeLedger(token,revision=null,payload=null){
+ const result=await request('/rest/v1/rpc/wilkzeit_section_sync',{p_section:'finance',p_revision:revision,p_payload:payload},token);
+ if(!result.ok)throw Error('Buchungen sind gerade nicht verfügbar.');
+ return result.json();
+}
+async function financeShoppingSources(state){
+ const token=state.token;
+ const load=async section=>{
+  const response=await request('/rest/v1/rpc/wilkzeit_section_sync',{p_section:section,p_revision:null,p_payload:null},token);
+  return response.ok?(await response.json()).payload:null;
+ };
+ const [shopping,meals]=await Promise.all([load('shopping'),load('meals')]);
+ if(!state.root.isConnected||token!==accessToken||state.tab!==2)return;
+ const items=Array.isArray(shopping)?shopping:[];
+ state.shoppingStores=[...new Set(items.filter(item=>item?.title&&typeof item.store==='string'&&item.store.trim()&&!item.checked&&!item.done).map(item=>item.store.trim()))];
+ const scheduled=meals?.weeks?.[state.shoppingWeek];
+ state.plannedMeals=Array.isArray(scheduled)?scheduled.filter(item=>item!=null&&item!=='').length:0;
+ if(!state.root.querySelector('dialog[open]'))financeRender(state);
+}
+function financePlan(state){
+ const period=state.month;
+ const position=(Number(period.slice(0,4))*12+Number(period.slice(5)));
+ const dates=state.plan.filter(item=>item.kind==='fixed'&&item.date.slice(0,7)<=period).flatMap(item=>{
+  const started=Number(item.date.slice(0,4))*12+Number(item.date.slice(5,7));
+  if((position-started)%item.interval)return [];
+  const last=new Date(Date.UTC(+period.slice(0,4),+period.slice(5),0)).getUTCDate();
+  const day=Math.min(last,+item.date.slice(8));
+  const date=period+'-'+String(day).padStart(2,'0');
+  return [{...item,date,reference:item.id+':'+period}];
+ }).filter(item=>!state.entries.some(row=>row[5]===item.reference)).sort((a,b)=>a.date.localeCompare(b.date));
+ const goals=state.plan.filter(item=>item.kind==='goal').map(item=>{
+  const remaining=Math.max(0,item.target-item.saved);
+  const target=Number(item.date.slice(0,4))*12+Number(item.date.slice(5,7));
+  const months=Math.max(1,target-position);
+  return {...item,remaining,months,rate:Math.ceil(remaining/months)};
+ });
+ return {dates,goals};
+}
+function financeProgress(value,total,color){
+ const percent=total>0?Math.max(0,Math.min(100,100*value/total)):0;
+ return '<div class="fin-progress '+color+'" role="progressbar" aria-label="Fortschritt" aria-valuenow="'+Math.round(percent)+'"><span style="width:'+percent+'%"></span></div>';
+}
+function financeRender(state){
+ const {root,month,tab}=state;
+ const esc=financeEscape;
+ const rows=state.entries.filter(row=>Array.isArray(row)&&((row[3]||financeToday()).slice(0,7)===month));
+ const income=rows.filter(row=>row[1]==='Einnahme').reduce((n,row)=>n+financeCents(row[2]),0);
+ const expense=rows.filter(row=>row[1]==='Ausgabe').reduce((n,row)=>n+financeCents(row[2]),0);
+ const used=category=>rows.filter(row=>row[1]==='Ausgabe'&&row[4]===category).reduce((n,row)=>n+financeCents(row[2]),0);
+ const {dates,goals}=financePlan(state);
+ const fixed=dates.reduce((total,row)=>total+row.amount,0);
+ const savings=goals.reduce((total,row)=>total+row.rate,0);
+ const budgets=state.plan.filter(row=>row.kind==='budget');
+ const estimates=state.plan.filter(row=>row.kind==='estimate'&&row.date===state.shoppingWeek);
+ const unpricedStores=(state.shoppingStores??[]).map((name,index)=>({name,index})).filter(store=>!estimates.some(row=>row.name.toLowerCase()===store.name.toLowerCase()));
+
+ const estimate=estimates.reduce((total,row)=>total+row.amount,0);
+ const groceries=budgets.find(row=>row.name==='Lebensmittel');
+ const groceryLeft=groceries?groceries.amount-used('Lebensmittel'):null;
+ const button=(label,action,style='')=>'<button type="button" class="fin-button '+style+'" data-fin-action="'+action+'">'+label+'</button>';
+ const line=(label,value,color='')=>'<div class="fin-row"><span class="fin-muted">'+label+'</span><strong class="'+color+'">'+value+'</strong></div>';
+ const labelMonth=financeMonth.format(financeMonthDate(month));
+ const weekStart=new Date(state.shoppingWeek+'T12:00:00Z');
+ const weekEnd=new Date(weekStart.getTime()+6*86400000);
+ const weekLabel=new Intl.DateTimeFormat('de-DE',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).formatRange(weekStart,weekEnd);
+ let content='';
+ if(state.loading||state.error){
+  content='<section class="fin-card" role="status">'+esc(state.error||'Buchungen werden geladen …')+'</section>';
+ }else if(tab===0){
+  content='<section class="fin-card fin-summary"><h2>Monatsübersicht</h2><strong class="fin-muted">Nach Fixkosten &amp; Rücklagen</strong><strong class="fin-amount">'+financeEuro(income-expense-fixed-savings)+'</strong><span class="fin-muted">Voraussichtlich frei · kein Kontostand</span><div class="fin-divider">'+line('Gebucht: '+financeEuro(income)+' rein, '+financeEuro(expense)+' raus',financeEuro(income-expense))+line('Noch fällige Fixkosten',financeEuro(-fixed),'fin-bad')+line('Geplante Rücklagen',financeEuro(-savings),'fin-bad')+'</div></section>';
+  content+='<section class="fin-card"><h2>Budgets</h2>'+financeCategories.map((name,index)=>{
+   const available=budgets.find(row=>row.name===name)?.amount;
+   const spent=used(name);
+   const color=available!=null&&spent>available?'fin-bad':index===0?'fin-good':'';
+   const amount=available==null?'Budget eintragen':spent>available?financeEuro(spent-available)+' drüber':financeEuro(spent)+' / '+financeEuro(available);
+   return '<button type="button" class="fin-link fin-budget" data-fin-action="budget:'+index+'"><span class="fin-row"><strong>'+name+'</strong><strong class="'+color+'">'+amount+'</strong></span>'+financeProgress(spent,available,color)+'</button>';
+  }).join('')+'</section>'+button(state.showBookings?'Buchungen ausblenden':'Alle Buchungen ansehen','bookings','fin-wide');
+  if(state.showBookings)content+='<section class="fin-card"><h2>Buchungen</h2>'+ (rows.length?rows.map(row=>'<div class="fin-entry fin-row"><div><strong>'+esc(row[0])+'</strong><span class="fin-muted">'+(row[3]?esc(row[3]):'Ohne Datum')+(row[4]?' · '+esc(row[4]):'')+'</span></div><strong>'+financeEuro((row[1]==='Ausgabe'?-1:1)*financeCents(row[2]))+'</strong></div>').join(''):'<p class="fin-muted">Keine Buchungen in diesem Monat.</p>')+button('Vorhandenes Haushaltsbuch öffnen','legacy','fin-wide')+'</section>';
+ }else if(tab===1){
+  content='<section class="fin-card"><h2 class="fin-row"><button type="button" class="fin-link" data-fin-action="fixed" aria-label="Fixkosten hinzufügen">Noch fällig</button><span class="fin-bad">'+financeEuro(fixed)+'</span></h2>'+ (dates.length?dates.map(item=>{
+   const date=new Date(item.date+'T12:00:00Z');
+   const monthPart=financeDate.formatToParts(date).find(part=>part.type==='month')?.value??'';
+   return '<button type="button" class="fin-entry fin-row fin-link" data-fin-action="pay:'+esc(item.id)+'"><span class="fin-date">'+date.getUTCDate()+'<small>'+esc(monthPart)+'</small></span><span class="fin-grow"><strong>'+esc(item.name)+'</strong><span class="fin-muted">'+({1:'monatlich',3:'vierteljährlich',12:'jährlich'}[item.interval]??'')+'</span></span><strong>'+financeEuro(item.amount)+'</strong></button>';
+  }).join(''):'<p class="fin-muted">Noch keine offenen Fixkosten. Tippe auf „Noch fällig“, um einen Posten hinzuzufügen.</p>')+'<p class="fin-muted">Posten antippen und als bezahlt buchen.</p></section>';
+  content+='<section class="fin-card"><h2>Rücklagen</h2>'+goals.map(item=>'<button type="button" class="fin-entry fin-link" data-fin-action="goal:'+esc(item.id)+'"><span class="fin-row"><strong>'+esc(item.name)+'</strong><strong class="fin-good">'+financeEuro(item.saved)+' / '+financeEuro(item.target)+'</strong></span>'+financeProgress(item.saved,item.target,'fin-good')+'<span class="fin-muted">Noch '+financeEuro(item.remaining)+' · Ziel: bis '+financeDate.format(new Date(item.date+'T12:00:00Z'))+'</span><span class="fin-good">'+item.months+' Monatsraten à '+financeEuro(item.rate)+'</span></button>').join('')+button('+ Sparziel','goal','fin-wide')+'</section>';
+ }else{
+  content='<section class="fin-card fin-summary"><h2>Passt der Einkauf ins Budget?</h2><strong class="fin-amount">'+(groceryLeft==null?'–':financeEuro(groceryLeft-estimate))+'</strong><span class="fin-muted">Blieben nach diesem Einkauf übrig</span><div class="fin-divider">'+line('Lebensmittelbudget noch frei',groceryLeft==null?'–':financeEuro(groceryLeft))+line('Geplanter Einkauf','ca. '+financeEuro(-estimate))+'</div><p><strong>Schätzung, noch keine Buchung</strong></p></section>';
+  content+='<section class="fin-card"><h2>Aus Speiseplan &amp; Einkaufsliste</h2>'+estimates.map(item=>'<button type="button" class="fin-entry fin-row fin-link" data-fin-action="estimate:'+esc(item.id)+'"><span><strong>'+esc(item.name)+'</strong><span class="fin-muted">'+esc(item.note)+'</span></span><strong>ca. '+financeEuro(item.amount)+'</strong></button>').join('')+unpricedStores.map(store=>'<button type="button" class="fin-entry fin-row fin-link" data-fin-action="storeEstimate:'+store.index+'"><strong>'+esc(store.name)+'</strong><span class="fin-muted">Schätzpreis eintragen</span></button>').join('')+(state.plannedMeals?'<p class="fin-muted">'+state.plannedMeals+' geplante Gerichte im Speiseplan</p>':'')+'<p class="fin-muted"><button type="button" class="fin-link" data-fin-action="estimate">Schätzpreise könnt ihr selbst eintragen.</button></p><p class="fin-muted">Erst den Kassenbetrag bestätigen, dann buchen.</p>'+button('Kassenbetrag eintragen','receipt','fin-wide fin-primary')+'</section>';
+ }
+ root.innerHTML='<div class="fin-head"><h1>Finanzen</h1>'+button('+ Buchung','booking','fin-primary')+'</div><div class="fin-tabs" role="group" aria-label="Finanzansicht">'+financeTabs.map((name,index)=>'<button type="button" class="fin-button" data-fin-action="tab:'+index+'" aria-pressed="'+(index===tab)+'">'+name+'</button>').join('')+'</div><div class="fin-period">'+(tab===2?esc(weekLabel):'<div class="fin-month"><button type="button" class="fin-link" data-fin-action="prev" aria-label="Vorheriger Monat">‹</button>'+labelMonth+'<button type="button" class="fin-link" data-fin-action="next" aria-label="Nächster Monat">›</button></div>')+'</div>'+content;
+}
+function financeEscape(value){
+ return String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+}
+function financeDialog(state,action,key){
+ const {root,frame}=state;
+ const {dates}=financePlan(state);
+ const item=action==='pay'?dates.find(row=>row.id===key):state.plan.find(row=>row.id===key);
+ const store=action==='storeEstimate'?state.shoppingStores?.[Number(key)]:'';
+ if(action==='storeEstimate')action='estimate';
+ const category=action==='budget'?financeCategories[Number(key)]:action==='receipt'?'Lebensmittel':'';
+ const budget=state.plan.find(row=>row.kind==='budget'&&row.name===category);
+ const booking=['booking','receipt','pay'].includes(action);
+ const titles={booking:'Neue Buchung',receipt:'Kassenbetrag eintragen',pay:'Als bezahlt buchen',budget:'Budget für '+category,fixed:'Fixkosten hinzufügen',goal:'Sparziel',estimate:'Schätzpreis eintragen'};
+ const dialog=frame.createElement('dialog');
+ const esc=financeEscape;
+ const field=(label,name,value='',type='text',extra='')=>'<label>'+label+'<input name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+extra+' required></label>';
+ const amount=(label,name,cents)=>field(label,name,cents==null?'':cents/100,'number','min="0" step="0.01" inputmode="decimal"');
+ const date=(label,value)=>field(label,'date',value,'date');
+ let fields='';
+ if(booking){
+  fields=field('Bezeichnung','name',item?.name??(action==='receipt'?'Einkauf':''))+amount('Betrag in Euro','amount',item?.amount)+date('Datum',action==='pay'?(item?.date??financeToday()):financeToday());
+  fields+='<label>Art<select name="type"><option>Ausgabe</option>'+(action==='booking'?'<option>Einnahme</option>':'')+'</select></label><label>Kategorie<select name="category"><option value="">Ohne Kategorie</option>'+financeCategories.map(value=>'<option '+(value===category?'selected':'')+'>'+value+'</option>').join('')+'</select></label>';
+ }else if(action==='budget')fields=amount('Monatsbudget in Euro','amount',budget?.amount);
+ else if(action==='fixed')fields=field('Bezeichnung','name')+amount('Betrag in Euro','amount')+date('Erste Fälligkeit',financeToday())+'<label>Wiederholung<select name="interval"><option value="1">Monatlich</option><option value="3">Vierteljährlich</option><option value="12">Jährlich</option></select></label>';
+ else if(action==='goal')fields=field('Sparziel','name',item?.name)+amount('Zielbetrag in Euro','target',item?.target)+amount('Bereits gespart in Euro','saved',item?.saved??0)+date('Zieldatum',item?.date??financeToday());
+ else fields=field('Geschäft','name',item?.name??store)+amount('Schätzpreis in Euro','amount',item?.amount)+'<label>Notiz<input name="note" value="'+esc(item?.note)+'"></label>';
+ dialog.innerHTML='<form><h2>'+esc(titles[action])+'</h2>'+fields+'<p class="fin-muted" role="status"></p><div class="fin-row"><button type="button" class="fin-button" data-fin-cancel>Abbrechen</button><button type="submit" class="fin-button fin-primary">'+(booking?'Buchung bestätigen':'Speichern')+'</button></div></form>';
+ root.append(dialog);
+ const form=dialog.querySelector('form');
+ const status=dialog.querySelector('[role=status]');
+ const submit=form.querySelector('[type=submit]');
+ const cancel=form.querySelector('[data-fin-cancel]');
+ cancel.onclick=()=>dialog.close();
+ dialog.addEventListener('cancel',event=>{if(submit.disabled)event.preventDefault()});
+ dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+ form.onsubmit=async event=>{
+  event.preventDefault();
+  const values=Object.fromEntries(new frame.defaultView.FormData(form));
+  if('name' in values&&!values.name.trim()){status.textContent='Bitte gib eine Bezeichnung ein.';return}
+  if((booking||action==='fixed')&&financeCents(values.amount)<=0){status.textContent='Bitte gib einen Betrag größer als 0 ein.';return}
+  if(action==='goal'&&financeCents(values.target)<=0){status.textContent='Bitte gib einen Zielbetrag größer als 0 ein.';return}
+  submit.disabled=cancel.disabled=true;
+  try{
+   if(booking){
+    const token=state.token;
+    if(token!==accessToken)throw Error('Bitte erneut anmelden.');
+    const reference=action==='pay'?item.reference:crypto.randomUUID();
+    const row=[values.name.trim(),values.type,financeCents(values.amount)/100,values.date,values.category,reference];
+    for(let attempt=0;attempt<3;attempt++){
+     const latest=await financeLedger(token);
+     const entries=Array.isArray(latest.payload)?latest.payload:[];
+     if(entries.some(entry=>entry[5]===reference)){state.entries=entries;break}
+     if(token!==accessToken)throw Error('Bitte erneut anmelden.');
+     const next=[...entries,row];
+     const result=await financeLedger(token,latest.revision,next);
+     if(!result.conflict){state.entries=Array.isArray(result.payload)?result.payload:next;break}
+     if(attempt===2)throw Error('Die Buchungsliste wurde parallel geändert. Bitte versuche es erneut.');
+    }
+    state.month=values.date.slice(0,7);
+   }else{
+    const original=action==='budget'?budget:item;
+    const entry={id:original?.id??crypto.randomUUID(),kind:action,name:category||values.name.trim()};
+    if(action==='goal')Object.assign(entry,{target:financeCents(values.target),saved:financeCents(values.saved),date:values.date});
+    else entry.amount=financeCents(values.amount);
+    if(action==='fixed')Object.assign(entry,{date:values.date,interval:Number(values.interval)});
+    if(action==='estimate')Object.assign(entry,{date:state.shoppingWeek,note:values.note.trim()});
+    const next=[...state.plan.filter(row=>row.id!==entry.id),entry];
+    saveWilkzeitDeviceData('financePlan',next);
+    state.plan=next;
+   }
+   dialog.close();
+   financeRender(state);
+  }catch(error){status.textContent=error.message||'Speichern fehlgeschlagen.';submit.disabled=cancel.disabled=false}
+ };
+ dialog.showModal();
+}
+function installFinanceDashboard(frame){
+ if(!accessToken||!['patrick','theresa'].includes(calendarOwner))return;
+ const main=frame.querySelector('main');
+ const active=frame.querySelector('nav [aria-current="page"][data-page]')?.dataset.page;
+ if(!main||active&&active!=='Finanzen')return;
+ if(main.querySelector(':scope > [data-finance-dashboard],[data-finance-return]'))return;
+ const heading=main.querySelector('h1,h2');
+ if(heading?.textContent.trim()!=='Finanzen'&&active!=='Finanzen')return;
+ const root=frame.createElement('div');
+ root.dataset.financeDashboard='';
+ const today=financeToday();
+ const date=new Date(today+'T12:00:00Z');
+ date.setUTCDate(date.getUTCDate()-((date.getUTCDay()+6)%7));
+ const state=financeDashboards.get(frame)??{tab:0,month:today.slice(0,7),shoppingWeek:date.toISOString().slice(0,10)};
+ Object.assign(state,{root,frame,token:accessToken,plan:readWilkzeitDeviceData('financePlan'),entries:[],loading:true,error:''});
+ financeDashboards.set(frame,state);
+ const existing=[...main.children].filter(element=>!element.hidden&&element.tagName!=='DIALOG');
+ for(const element of existing)element.hidden=true;
+ main.prepend(root);
+ root.addEventListener('click',event=>{
+  const button=event.target.closest('[data-fin-action]');
+  if(!button)return;
+  const [action,key]=button.dataset.finAction.split(':');
+  if(action==='tab'){state.tab=Number(key);financeRender(state);if(state.tab===2)void financeShoppingSources(state).catch(()=>{});return}
+  if(action==='bookings'){state.showBookings=!state.showBookings;financeRender(state);return}
+  if(action==='prev'||action==='next'){
+   const month=financeMonthDate(state.month);
+   month.setUTCMonth(month.getUTCMonth()+(action==='prev'?-1:1));
+   state.month=month.toISOString().slice(0,7);
+   financeRender(state);
+   return;
+  }
+  if(action==='legacy'){
+   const back=frame.createElement('button');
+   back.type='button';
+   back.dataset.financeReturn='';
+   back.textContent='Zur Finanzübersicht';
+   back.onclick=()=>{
+    for(const element of existing)element.hidden=true;
+    root.hidden=false;
+    back.remove();
+   };
+   root.hidden=true;
+   for(const element of existing)element.hidden=false;
+   root.before(back);
+   return;
+  }
+  if(!state.loading&&!state.error)financeDialog(state,action,key);
+ });
+ financeRender(state);
+ financeLedger(state.token).then(result=>{
+  if(!root.isConnected||state.root!==root||state.token!==accessToken)return;
+  state.entries=Array.isArray(result.payload)?result.payload:[];
+  state.loading=false;
+  financeRender(state);
+  if(state.tab===2)void financeShoppingSources(state).catch(()=>{});
+ }).catch(error=>{
+  if(!root.isConnected||state.root!==root)return;
+  state.loading=false;
+  state.error=error.message;
+  financeRender(state);
+ });
+}
 function drawOnlineRings(){
  syncProfilePush();
  const frame=familyApp.contentDocument;
@@ -4716,6 +5004,7 @@ function drawOnlineRings(){
  installFamilyEmoji(frame);
  showFamilyChatWindow(frame);
  arrangeFamilyChat(frame);
+ installFinanceDashboard(frame);
  for(const heading of frame.querySelectorAll('.wilkzeit-family-chat-window main :is(h1,h2,h3)')){
   if(heading.textContent.trim()==='Familienchat')heading.setAttribute('data-chat-duplicate-title','');
  }
