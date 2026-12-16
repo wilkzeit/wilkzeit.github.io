@@ -473,11 +473,6 @@ main[data-calendar-month-view]:has([data-calendar-day-overview]) [data-planner-e
 [data-calendar-day-item]::after{content:'›';position:absolute;inset-inline-end:13px;top:50%;translate:0 -50%;font-size:23px;color:var(--calendar-accent)}
 [data-calendar-ordered-week] [data-week-upcoming],[data-calendar-ordered-week] [data-week-past-list]{display:grid;gap:8px}
 [data-calendar-ordered-week] [data-week-past]{margin-top:16px}
-main[data-calendar-month-view]:has([data-calendar-day-overview]) [data-calendar-old-day]{display:none}
-[data-calendar-day-overview] [data-calendar-day-item]{grid-template-columns:minmax(58px,22%) minmax(0,1fr);align-items:center;gap:10px}
-[data-calendar-day-overview] [data-calendar-day-item] > span:nth-child(2){display:grid;gap:3px}
-[data-calendar-day-overview] [data-calendar-day-item] .home-event-date{min-height:50px;background:#6940a4;color:white;padding:5px}
-[data-calendar-day-overview] [data-calendar-month-selected]{outline:1px solid #9877cb}
 [data-calendar-event-open]{min-height:44px;min-width:44px;padding:0;font-size:24px}
 main[data-calendar-modern] [data-calendar-entry-layout]{display:none}
 main[data-calendar-modern] [data-calendar-menu]{display:none;padding:14px;margin:0}
@@ -1115,7 +1110,6 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
- 'Die Monatsansicht listet alle Termine des angezeigten Monats, mit abgelaufenen Terminen darunter.',
  'Die Wochenansicht zeigt kommende Termine chronologisch und abgelaufene darunter. Terminkacheln kennzeichnen Heute und Morgen.',
  'Der Kalender hat eine kompakte Monatsansicht, eine Tagesübersicht, ein gruppiertes Menü und ein Terminformular mit Symbolauswahl und Foto-Import.',
  'Kalender und To-Do haben ein gemeinsames Symbol für Familie.',
@@ -3863,12 +3857,6 @@ function arrangeCalendarWeek(frame,main,today,time){
  }
 }
 
-function calendarMonthBounds(month){
- const start=month+'-01';
- const last=new Date(start+'T12:00:00Z');
- last.setUTCMonth(last.getUTCMonth()+1,0);
- return {start,end:last.toISOString().slice(0,10)};
-}
 function arrangeCalendarScreens(frame){
  const main=frame.querySelector('main');
  const heading=main?.querySelector('h1');
@@ -3923,13 +3911,10 @@ function arrangeCalendarScreens(frame){
   open.onclick=()=>openCalendarLayoutMenu(frame,main);
   titlebar.append(open);
  }
- const cells=[...main.querySelectorAll('[data-day]')];
- const monthNames=['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
- const monthHeading=[...main.querySelectorAll('h2,h3,h4')].find(element=>monthNames.some(name=>new RegExp('^'+name+'\\s+\\d{4}$','i').test(element.textContent.trim())));
- const monthButton=modes.find(button=>button.textContent.trim()==='Monat');
- const month=cells.length>7||Boolean(monthHeading)||Boolean(monthButton?.matches('.primary,.active,[aria-pressed=true],[aria-current=true],[aria-selected=true]'));
+ const month=main.querySelectorAll('[data-day]').length>7;
  main.toggleAttribute('data-calendar-month-view',month);
- const gridCard=month?(monthHeading?.closest('.card, section')??cells[0]?.closest('.card, section')):null;
+ const cells=[...main.querySelectorAll('[data-day]')];
+ const gridCard=month?cells[0]?.closest('.card, section'):null;
  if(gridCard){
   gridCard.dataset.calendarMonthCard='';
   const layers=main.querySelector('[data-calendar-layers-list]');
@@ -3960,71 +3945,42 @@ function arrangeCalendarScreens(frame){
  const {today,time}=wilkzeitCalendarNow();
  if(!month)arrangeCalendarWeek(frame,main,today,time);
  refreshCalendarDateWords(frame,today);
- if(!month||!calendarSnapshot)return;
- const selected=frame.defaultView.wilkzeitSelectedCalendarDay?.()||today;
- const firstVisibleMonth=monthHeading?.textContent.trim().split(/\s+/);
- const monthNumber=firstVisibleMonth&&monthNames.findIndex(name=>name.toLowerCase()===firstVisibleMonth[0].toLowerCase())+1;
- const displayedMonth=monthNumber?firstVisibleMonth[1]+'-'+String(monthNumber).padStart(2,'0'):selected.slice(0,7);
- const {start,end}=calendarMonthBounds(displayedMonth);
- const entries=calendarSnapshot.payload
-  .filter(entry=>entry[3]<=end&&(entry[9]||entry[3])>=start)
-  .sort((a,b)=>a[3].localeCompare(b[3])||String(a[4]??'').localeCompare(String(b[4]??'')));
- const upcoming=entries.filter(entry=>!isPastCalendarEntry(entry,today,time));
- const past=entries.filter(entry=>isPastCalendarEntry(entry,today,time));
+ const selected=frame.defaultView.wilkzeitSelectedCalendarDay?.();
+ if(!gridCard||!selected||!calendarSnapshot)return;
  let overview=main.querySelector('[data-calendar-day-overview]');
  if(!overview){
   overview=frame.createElement('section');
   overview.dataset.calendarDayOverview='';
   overview.className='card';
-  const after=main.querySelector('[data-calendar-layers-list]')??gridCard;
-  if(after)after.after(overview);
-  else main.append(overview);
+  (main.querySelector('[data-calendar-layers-list]')??gridCard).after(overview);
  }
- for(const card of main.querySelectorAll('[data-planner-event]')){
-  const group=card.closest('.card, section');
-  const label=group?.querySelector(':scope > :is(h2,h3,h4)');
-  if(group&&group!==gridCard&&!group.contains(overview)&&label&&/^\d{1,2}\.\s*\p{L}/u.test(label.textContent.trim())){
-   group.dataset.calendarOldDay='';
-  }
- }
- const key=JSON.stringify([displayedMonth,selected,today,upcoming,past]);
+ const entries=calendarSnapshot.payload.filter(item=>item[3]<=selected&&(item[9]||item[3])>=selected).sort((a,b)=>String(a[4]??'').localeCompare(String(b[4]??'')));
+ const key=JSON.stringify([selected,today,entries]);
  if(overview.dataset.overviewKey===key)return;
  overview.dataset.overviewKey=key;
- const headingMonthly=frame.createElement('h2');
- headingMonthly.textContent='Termine im '+monthNames[Number(displayedMonth.slice(5,7))-1];
- overview.replaceChildren(headingMonthly);
- for(const [caption,group] of [['',upcoming],['Abgelaufene Termine',past]]){
-  if(!group.length)continue;
-  if(caption){
-   const label=frame.createElement('h3');
-   label.textContent=caption;
-   overview.append(label);
-  }
-  for(const entry of group){
-   const button=frame.createElement('button');
-   button.type='button';
-   button.dataset.calendarDayItem='';
-   const effectiveDay=entry[3]<start?start:entry[3];
-   if(effectiveDay<=selected&&(entry[9]||entry[3])>=selected)button.dataset.calendarMonthSelected='';
-   button.insertAdjacentHTML('beforeend',frame.defaultView.wilkzeitEventDateCard(effectiveDay,today));
-   const content=frame.createElement('span');
-   const title=frame.createElement('strong');
-   title.textContent=entry[1];
-   putPlannerSymbol(title,plannerIconSvg('calendar',entry[10]));
-   const schedule=frame.createElement('span');
-   schedule.textContent=[entry[4],entry[5]].filter(Boolean).join('–')||'Ganztägig';
-   const people=frame.createElement('span');
-   people.textContent=(Array.isArray(entry[0])?entry[0]:[entry[0]]).join(' · ');
-   content.append(title,schedule,people);
-   button.append(content);
-   button.onclick=()=>openCalendarDetails(frame,main,String(entry[6]));
-   overview.append(button);
-  }
+ const date=frame.createElement('h2');
+ const dayWord=wilkzeitCalendarDayWord(selected,today);
+ date.textContent=[dayWord,calendarLabel(selected)].filter(Boolean).join(' · ');
+ const intro=frame.createElement('p');
+ intro.textContent=entries.length?'Tagesübersicht für das ausgewählte Datum':'Keine Termine an diesem Tag.';
+ overview.replaceChildren(date,intro);
+ for(const entry of entries){
+  const button=frame.createElement('button');
+  button.type='button';
+  button.dataset.calendarDayItem='';
+  const title=frame.createElement('strong');
+  title.textContent=([entry[4],entry[5]].filter(Boolean).join('–')||'Ganztägig')+' · '+entry[1];
+  putPlannerSymbol(title,plannerIconSvg('calendar',entry[10]));
+  const people=frame.createElement('span');
+  people.textContent=(Array.isArray(entry[0])?entry[0]:[entry[0]]).join(' · ');
+  button.append(title,people);
+  button.onclick=()=>openCalendarDetails(frame,main,String(entry[6]));
+  overview.append(button);
  }
- if(!entries.length){
-  const empty=frame.createElement('p');
-  empty.textContent='Keine Termine in diesem Monat.';
-  overview.append(empty);
+ if(entries.length){
+  const hint=frame.createElement('p');
+  hint.textContent='Termin antippen für Details und Aktionen.';
+  overview.append(hint);
  }
 }
 
