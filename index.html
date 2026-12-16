@@ -1117,6 +1117,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ 'Ferien, Feiertage und Schichten stehen in Tag, Woche und Monat unter den Terminen.',
  'Ferien, Feiertage und Schichten stehen in Tag, Woche und Monat direkt unter den Reitern. Die Kalenderabstände sind an die Startseite angeglichen.',
  'Monats- und Wochenansicht zeigen abgelaufene Termine eingeklappt vor den kommenden. Leere Tageskarten werden ausgeblendet.',
  'In der Wochenansicht steht das Wochenraster wieder über der Terminliste. Leere Tagesblöcke entfallen.',
@@ -3005,8 +3006,7 @@ function calendarLayerShadow(colors){
  return colors.map((color,index)=>'inset 0 '+(-(index+1)*3)+'px '+color).join(',');
 }
 function placeCalendarLayers(main,panel){
- const anchor=main.querySelector('[data-calendar-toolbar]')??main.querySelector('[data-calendar-titlebar]');
- if(anchor&&anchor.nextElementSibling!==panel)anchor.after(panel);
+ if(panel&&main.lastElementChild!==panel)main.append(panel);
 }
 function refreshCalendarOverlays(frame,state){
  const main=frame.querySelector('main');
@@ -3894,8 +3894,7 @@ function arrangeCalendarPeriod(frame,main,today,time,month,gridCard,cells){
    if(disclosure.isConnected)expansion.set(frame,disclosure.open);
   });
  }
- const layers=main.querySelector('[data-calendar-layers-list]');
- const anchor=grid??layers;
+ const anchor=grid;
  if(anchor&&!anchor.contains(section)){
   if(anchor.nextElementSibling!==section)anchor.after(section);
  }else if(!section.isConnected)main.append(section);
@@ -4013,8 +4012,6 @@ function arrangeCalendarScreens(frame){
   open.onclick=()=>openCalendarLayoutMenu(frame,main);
   titlebar.append(open);
  }
- const layers=main.querySelector('[data-calendar-layers-list]');
- if(layers)placeCalendarLayers(main,layers);
  const monthHeading=[...main.querySelectorAll('h2,h3,h4')].find(node=>/^(Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)\s+\d{4}$/i.test(node.textContent.trim()));
  const selectedMode=requestedCalendarViews.get(frame);
  const month=selectedMode==='Monat'||selectedMode!=='Woche'&&Boolean(monthHeading||main.querySelectorAll('[data-day]').length>7);
@@ -4048,6 +4045,7 @@ function arrangeCalendarScreens(frame){
   button.onclick=()=>openCalendarDetails(frame,main,card.dataset.plannerEvent);
   card.append(button);
  }
+ placeCalendarLayers(main,main.querySelector('[data-calendar-layers-list]'));
  refreshCalendarDateWords(frame,today);
 }
 
