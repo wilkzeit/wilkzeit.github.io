@@ -471,7 +471,7 @@ main[data-calendar-month-view]:has([data-calendar-day-overview]) [data-planner-e
 [data-calendar-day-overview] p{margin:5px 0 12px}
 [data-calendar-day-item]{position:relative;display:grid;gap:4px;text-align:start;padding:12px 34px 12px 12px;width:100%;margin-bottom:8px;color:var(--ink,#291e38);background:var(--calendar-tint);border-radius:13px}
 [data-calendar-day-item]::after{content:'›';position:absolute;inset-inline-end:13px;top:50%;translate:0 -50%;font-size:23px;color:var(--calendar-accent)}
-[data-week-emptied]{display:none!important}
+[data-week-emptied],main:has([data-calendar-ordered-week]) [data-week-empty-date]:not(:has([data-planner-event],[data-day])){display:none!important}
 [data-calendar-ordered-week] [data-week-upcoming],[data-calendar-ordered-week] [data-week-past-list]{display:grid;gap:8px}
 [data-calendar-ordered-week] [data-week-past]{margin:0 0 10px}
 [data-calendar-ordered-week] [data-week-past]>summary{cursor:pointer;min-height:44px;padding:10px 12px;border:1px solid var(--control-border,#e3d8ee);border-radius:12px;background:var(--control,#f7f3fa);color:var(--control-ink,#5534a2)}
@@ -3821,6 +3821,18 @@ function calendarWeekBounds(day){
  last.setUTCDate(last.getUTCDate()+6);
  return [first.toISOString().slice(0,10),last.toISOString().slice(0,10)];
 }
+function isOnlyCalendarDate(text){
+ const label=(text??'').normalize('NFKC').replace(/[\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069]/g,'').trim();
+ return /^\d{1,2}\.\s*\p{L}+\.?$/u.test(label);
+}
+function hideEmptyCalendarWeekDays(main,section){
+ for(const block of main.querySelectorAll('.card, section, article, :scope > div')){
+  if(block===section||section.contains(block)||block.contains(section))continue;
+  const hasEntries=block.querySelector('[data-planner-event], [data-day], form, details')||[...block.querySelectorAll('button, a[href], input, select, textarea')].some(control=>control.getClientRects().length);
+  const empty=!hasEntries&&(isOnlyCalendarDate(block.textContent)||isOnlyCalendarDate(block.innerText??''));
+  if(empty!==block.hasAttribute('data-week-empty-date'))block.toggleAttribute('data-week-empty-date',empty);
+ }
+}
 function arrangeCalendarWeek(frame,main,today,time){
  const oldHeading=[...main.querySelectorAll('h2,h3,h4')].find(element=>/weitere\s+termine\s+dieser\s+woche/i.test(element.textContent.trim()));
  const weekButton=[...main.querySelectorAll('button')].find(button=>button.textContent.trim()==='Woche');
@@ -3908,6 +3920,7 @@ function arrangeCalendarWeek(frame,main,today,time){
    group.dataset.weekEmptied='';
   }
  }
+ hideEmptyCalendarWeekDays(main,section);
 }
 
 function arrangeCalendarScreens(frame){
