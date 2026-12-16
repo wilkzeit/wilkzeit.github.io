@@ -543,7 +543,7 @@ body:has(main .hero) header.top .brand{position:relative;display:grid;place-item
 body:has(main .hero) header.top .brand .brand-paws{position:absolute;inset-inline-start:0;top:50%;transform:translateY(-50%)}
 body:has(main .hero) header.top .brand-word{font:700 clamp(57px,15.9vw,87px)/1.05 Quicksand,ui-rounded,system-ui,sans-serif;letter-spacing:-.03em;text-align:center;scale:none}
 @media(max-width:420px){body:has(main .hero) header.top .brand .brand-paws{transform:translateY(-50%) scale(.66);transform-origin:left center}}
-body:has(main .hero) main .hero{margin-block:0 14px}
+body:has(main .hero) main .hero{margin-block:clamp(-40px,-8.2vw,-22px) 14px}
 body:has(main .hero) main .hero h1{font-size:clamp(27px,7vw,39px)}
 body:has(main .hero) main .hero [data-home-greeting-date]{margin-inline-start:10px}
 main .upcoming .home-event .home-event-arrow{display:grid;place-items:center;line-height:1;font-size:0}
@@ -1013,6 +1013,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ 'Der Abstand zwischen der Wortmarke und der Begrüßung ist auf der Hauptseite kürzer.',
  'Die Wilkzeit-Wortmarke auf der Hauptseite ist größer und mittig ausgerichtet.',
  'Begrüßung und Datum stehen auf getrennten Zeilen. Einstiegslogo und Terminpfeile sind angepasst. Abmelden hat einen Wilkzeit-Dialog.',
  'Wortmarke, Datum, pulsierende Profilringe und Terminpfeile überarbeitet. Die Gastansicht zeigt die neue Startseite mit Beispielen.',
