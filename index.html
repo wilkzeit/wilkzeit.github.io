@@ -543,6 +543,32 @@ main[data-calendar-screen-open]:not([data-calendar-screen-open=menu]){display:no
 [data-shopping-completed]>summary{cursor:pointer;min-height:44px;border:1px solid var(--line,#e3d8ee);border-radius:12px;background:var(--control,#f6eff9);color:var(--control-ink,#573593);padding:11px;font-weight:750}
 [data-shopping-completed]>div{display:grid;gap:6px;margin-top:8px}
 [data-shopping-completed] button{text-align:start}
+
+main[data-shopping-screen]{padding-inline:clamp(16px,4.7vw,24px)}
+[data-shopping-screen] [data-shopping-form-card]{padding:0;border:0;background:none;box-shadow:none;margin-block:0}
+[data-shopping-screen] [data-shopping-heading]{margin-block:0 14px}
+[data-shopping-screen] [data-shopping-heading] button{border:1px solid var(--control-border,#ddcdeb);background:var(--card,#fff);color:var(--control-ink,#55358e);border-radius:14px}
+[data-shopping-screen] :is([data-shopping-filter],[data-shopping-primary] input){background:var(--card,#fff);border:1px solid var(--control-border,#ddcdeb)}
+[data-shopping-screen] [data-shopping-filter]{padding-inline:13px;font-weight:750;color:var(--control-ink,#55358e)}
+[data-shopping-screen] [data-shopping-quick-actions]{gap:7px;margin-block:10px 12px}
+[data-shopping-screen] [data-shopping-quick-actions] summary{font-weight:750;color:var(--control-ink,#55358e);border-color:var(--control-border,#ddcdeb)}
+[data-shopping-screen] [data-shopping-quick-actions] summary::-webkit-details-marker{display:none}
+[data-shopping-screen] .list-group{padding:0;margin-block:0 14px;border:0;background:none;box-shadow:none}
+[data-shopping-screen] .list-group .item{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;margin:0;padding:12px;border:1px solid var(--control-border,#ddcdeb);border-radius:0;background:var(--card,#fff);box-shadow:none}
+[data-shopping-screen] .list-group .item:not([data-shopping-checked-row]) + .item:not([data-shopping-checked-row]){border-top:0}
+[data-shopping-screen] .list-group .item:not([data-shopping-checked-row]):not(:is(.item:not([data-shopping-checked-row]) ~ .item)){border-start-start-radius:14px;border-start-end-radius:14px}
+[data-shopping-screen] .list-group .item:not([data-shopping-checked-row]):not(:has(~ .item:not([data-shopping-checked-row]))){border-end-start-radius:14px;border-end-end-radius:14px}
+[data-shopping-screen] .list-group .item label{min-width:0;font-weight:700}
+[data-shopping-screen] .list-group .item :is(small,.muted){font-weight:400;color:var(--muted)}
+[data-shopping-screen] .list-group .item input[data-list=shopping]{border-radius:5px}
+[data-shopping-screen] [data-shopping-item-menu]{position:relative}
+[data-shopping-screen] [data-shopping-item-menu][open]>button{display:block;width:100%;margin-top:5px}
+[data-shopping-screen] [data-shopping-completed]>summary{list-style:none}
+[data-shopping-screen] [data-shopping-completed]>summary::after{content:'⌄';float:inline-end}
+[data-shopping-screen] [data-shopping-completed][open]>summary::after{content:'⌃'}
+body:has(main[data-shopping-screen]) header.top [data-wilkzeit-brand]{place-items:center start;padding-inline-start:clamp(72px,19vw,108px)}
+body:has(main[data-shopping-screen]) header.top [data-wilkzeit-wordmark]{justify-self:start;font-size:clamp(40px,10vw,62px)!important}
+body:has(main[data-shopping-screen]) header.top [data-wilkzeit-wordmark] > .brand-paws{inset-inline-start:-1.55em}
 [data-chat-web-link]{color:inherit;text-decoration:underline;overflow-wrap:anywhere}
 footer[data-family-footer]{margin-block-start:12px;padding-block-start:8px}
 html[data-theme=dark] .home-event-people>span{background:#272030;color:var(--ink)}
@@ -1145,6 +1171,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ 'Die Einkaufsliste übernimmt die kompakte Gestaltung der Vorlage mit weißen Artikelkarten und einer einheitlichen Anordnung der Bedienelemente.',
  'Die neue Einkaufsliste wird auch mit der vorhandenen Schaltfläche zum Hinzufügen angezeigt.',
  'Die Einkaufsliste hat einen Geschäftsfilter, eine kompakte Artikelerfassung und einen ausklappbaren Bereich für abgehakte Artikel.',
  'Ferien, Feiertage und Schichten stehen in Tag, Woche und Monat unter den Terminen.',
@@ -2420,6 +2447,9 @@ function arrangeShoppingScreen(frame){
  if(!form){main?.removeAttribute('data-shopping-screen');return}
  if(!main.hasAttribute('data-shopping-screen'))main.dataset.shoppingScreen='';
  const parent=form.parentElement;
+ if(parent.matches('.card,section')&&!parent.hasAttribute('data-shopping-form-card'))parent.dataset.shoppingFormCard='';
+ const subheading=[...parent.querySelectorAll('h2,h3')].find(node=>node.textContent.trim()==='Einkäufe');
+ if(subheading&&!subheading.hasAttribute('data-shopping-original-caption'))subheading.dataset.shoppingOriginalCaption='';
  const heading=main.querySelector('h1')??[...main.querySelectorAll('h2')].find(item=>item.textContent.trim()==='Einkaufsliste');
  const inStore=main.querySelector('[data-open-in-store]');
  let state=shoppingPresentation.get(form);
