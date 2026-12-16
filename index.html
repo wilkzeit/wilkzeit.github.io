@@ -604,6 +604,22 @@ main[data-shopping-screen] [data-shopping-filter-native]{display:none!important}
 [data-shopping-store-dialog]{width:min(420px,calc(100% - 24px))}
 [data-shopping-store-dialog] label{display:grid;gap:6px}
 [data-shopping-store-dialog] form>div{display:flex;gap:8px}
+
+main[data-shopping-screen] .list-group{margin-block:0 24px}
+main[data-shopping-screen] [data-shopping-store-caption]{margin-block:14px 8px}
+main[data-shopping-screen] [data-shopping-store-caption]>strong{font-size:clamp(23px,6.1vw,30px);font-weight:800;line-height:1.15}
+main[data-shopping-screen] [data-shopping-store-caption]>span{padding:5px 10px;font-weight:800}
+main[data-shopping-screen] [data-shopping-category-caption]{letter-spacing:.07em;margin-block:6px 9px}
+main[data-shopping-screen] .list-group [data-shopping-article-card]{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;min-height:84px;box-sizing:border-box;padding:12px 10px 12px 14px;margin:0 0 12px;border:1px solid var(--control-border,#dccaeb);border-radius:16px;background:linear-gradient(100deg,var(--control,#f0e7f8),var(--card,#fff));box-shadow:none}
+main[data-shopping-screen] .list-group [data-shopping-article-card].item{border:1px solid var(--control-border,#dccaeb);border-radius:16px}
+main[data-shopping-screen] [data-shopping-article-label]{display:grid;grid-template-columns:24px minmax(0,1fr);align-items:center;gap:14px;min-width:0;margin:0}
+main[data-shopping-screen] [data-shopping-article-label] input[data-list=shopping]{width:24px;height:24px;margin:0;accent-color:#6940a4}
+main[data-shopping-screen] [data-shopping-article-copy]{display:block;min-width:0;overflow-wrap:anywhere;font-size:clamp(16px,4.7vw,22px);font-weight:800;line-height:1.25}
+main[data-shopping-screen] [data-shopping-article-copy] [data-shopping-article-quantity]{display:block;margin-top:3px;color:var(--muted,var(--ink));font-size:.84em;font-weight:450}
+main[data-shopping-screen] [data-shopping-article-card] [data-shopping-item-menu]>summary{display:grid;place-items:center;width:44px;height:44px;padding:0;line-height:1;font-size:23px;border-radius:13px;background:var(--control,#f1e7fa);color:var(--control-ink,#573593);list-style:none}
+main[data-shopping-screen] [data-shopping-article-card] [data-shopping-item-menu]>summary::-webkit-details-marker{display:none}
+[data-shopping-article-actions]{position:absolute;inset:calc(100% + 5px) 0 auto auto;z-index:8;min-width:128px;border:1px solid var(--control-border,#ddcdeb);border-radius:12px;background:var(--card,#fff);padding:4px;box-shadow:0 8px 18px #3a245832}
+[data-shopping-article-actions]>button{display:block;width:100%;margin:0;text-align:start}
 [data-chat-web-link]{color:inherit;text-decoration:underline;overflow-wrap:anywhere}
 footer[data-family-footer]{margin-block-start:12px;padding-block-start:8px}
 html[data-theme=dark] .home-event-people>span{background:#272030;color:var(--ink)}
@@ -1206,6 +1222,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ 'Die Artikelkarten im Einkauf folgen der Vorlage mit Checkbox, Menge und Drei-Punkte-Menü. Ihre Abstände entsprechen den Kacheln der Startseite.',
  'Das Geschäftsmenü der Einkaufsliste enthält „Geschäft+“. Die Eingabehilfen heißen „Kategorien“ und „Details+“.',
  'Der obere Bereich der Einkaufsliste ist kompakter. Der Geschäftsfilter füllt die ganze Breite, mit dem Pfeil rechts.',
  'Die Einkaufsliste übernimmt die kompakte Gestaltung der Vorlage mit weißen Artikelkarten und einer einheitlichen Anordnung der Bedienelemente.',
@@ -2576,6 +2593,64 @@ function installShoppingStoreMenu(frame,form,state){
  list.replaceChildren(add,...choices);
 }
 
+function arrangeShoppingArticle(frame,entry,group){
+ const {input,label}=entry;
+ if(!label||label===group)return;
+ const actionsIn=element=>[...element.querySelectorAll('button')].filter(button=>
+  !button.closest('details')&&/bearbeiten|löschen|entfernen|✏/i.test([button.textContent,button.title,button.getAttribute('aria-label')].join(' ')));
+ let row=input.closest('[data-shopping-article-card]');
+ if(!row){
+  row=label;
+  for(let container=label.parentElement;container&&container!==group;container=container.parentElement){
+   if(container.querySelectorAll('input[data-list="shopping"]').length!==1)break;
+   row=container;
+   if(actionsIn(container).length)break;
+  }
+  // Keep the existing checkbox, label and action controls so their handlers stay bound.
+  if(row===label){
+   row=frame.createElement('div');
+   label.before(row);
+   row.append(label);
+  }
+  const controls=actionsIn(row);
+  row.dataset.shoppingArticleCard='';
+  label.dataset.shoppingArticleLabel='';
+  const copy=frame.createElement('span');
+  copy.dataset.shoppingArticleCopy='';
+  for(const child of [...label.childNodes]){
+   if(child===input||child.contains?.(input)||controls.includes(child))continue;
+   copy.append(child);
+  }
+  label.append(copy);
+  for(const node of copy.querySelectorAll('span,strong,small,b,div')){
+   if(node.children.length||!/^Bedarf\s*:/i.test(node.textContent.trim()))continue;
+   node.dataset.shoppingArticleQuantity='';
+  }
+  const walker=frame.createTreeWalker(copy,NodeFilter.SHOW_TEXT);
+  while(walker.nextNode()){
+   const node=walker.currentNode;
+   if(!/^\s*Bedarf\s*:/i.test(node.data))continue;
+   node.data=node.data.replace(/^\s*Bedarf\s*:\s*/i,'');
+   const parent=node.parentElement;
+   if(parent!==copy&&parent.childNodes.length===1)parent.dataset.shoppingArticleQuantity='';
+  }
+  if(controls.length){
+   const menu=frame.createElement('details');
+   menu.dataset.shoppingItemMenu='';
+   const trigger=frame.createElement('summary');
+   trigger.textContent='⋯';
+   trigger.setAttribute('aria-label','Artikelaktionen');
+   const choices=frame.createElement('div');
+   choices.dataset.shoppingArticleActions='';
+   choices.append(...controls);
+   menu.append(trigger,choices);
+   row.append(menu);
+   menu.addEventListener('click',event=>{if(event.target.closest('button'))menu.open=false});
+  }
+ }
+ if(row.hasAttribute('data-shopping-checked-row')!==entry.checked)row.toggleAttribute('data-shopping-checked-row',entry.checked);
+}
+
 function arrangeShoppingScreen(frame){
  const form=frame.querySelector('main form#shopping[data-shopping-layout]');
  const main=frame.querySelector('main');
@@ -2677,23 +2752,7 @@ function arrangeShoppingScreen(frame){
   const group=entry.input.closest('.list-group');
   if(!groups.has(group))groups.set(group,[]);
   groups.get(group).push(entry);
-  const row=entry.input.closest('.item')??entry.label;
-  if(row&&row!==group&&row.querySelectorAll('input[data-list="shopping"]').length===1){
-   row.toggleAttribute('data-shopping-checked-row',entry.checked);
-   if(row.matches('.item')&&!row.querySelector('[data-shopping-item-menu]')){
-    const controls=[...row.querySelectorAll('button[type=button],button:not([type])')].filter(button=>!button.closest('label,details')&&/bearbeiten|löschen|entfernen|✏/i.test(button.textContent+' '+(button.title??'')+' '+(button.getAttribute('aria-label')??'')));
-    if(controls.length){
-     const menu=frame.createElement('details');
-     menu.dataset.shoppingItemMenu='';
-     const trigger=frame.createElement('summary');
-     trigger.textContent='⋯';
-     trigger.setAttribute('aria-label','Artikelaktionen');
-     menu.append(trigger,...controls);
-     row.append(menu);
-     menu.addEventListener('click',event=>{if(event.target.closest('button'))menu.open=false});
-    }
-   }
-  }
+  arrangeShoppingArticle(frame,entry,group);
  }
  const counts=new Map();
  for(const entry of entries)if(!entry.checked)counts.set(entry.store,(counts.get(entry.store)??0)+1);
