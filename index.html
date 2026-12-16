@@ -87,7 +87,6 @@ input{min-width:0;border:1px solid #d7c8e9;border-radius:12px;padding:11px;backg
 .family-header{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .family-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
 .family-header h2{margin-bottom:8px}
-#family-profiles-dialog li{margin-block:10px}
 body:has(#family-app[data-chat-fullscreen]){overflow:hidden}
 #family-app[data-chat-fullscreen]{position:fixed;inset:0;z-index:1000;width:100%;height:100dvh;margin:0;border:0;border-radius:0}
 body:has(> #family-view:not([hidden])){display:block;padding:0;overflow:hidden}
@@ -427,6 +426,7 @@ html[data-theme=dark] .home-event[data-home-event-accent="2"]{background:#223c33
 .home-event-time{opacity:.82;font-size:.86em}
 .home-event-people{display:flex;flex-wrap:wrap;gap:3px}
 .home-event-people>span{display:inline-flex;align-items:center;gap:4px;padding:2px 6px;border-radius:20px;background:#fff;color:#241b2f;font-size:clamp(9px,2.8vw,13px)}
+footer[data-family-footer]{margin-block-start:12px;padding-block-start:8px}
 html[data-theme=dark] .home-event-people>span{background:#272030;color:var(--ink)}
 .home-event-people img{width:17px;height:17px;border-radius:50%;object-fit:cover}
 .home-event-arrow{width:25px;height:25px;text-align:center;border-radius:50%;background:#8570a222;font-size:22px}
@@ -438,6 +438,8 @@ html[data-theme=dark] .home-event-people>span{background:#272030;color:var(--ink
  .wilkzeit-navigation>button,.wilkzeit-more>summary{min-height:49px;position:relative}
  .wilkzeit-navigation>button .chat-fox,.wilkzeit-navigation>button .chat-count,.wilkzeit-more>summary::after{position:absolute;top:3px;right:4px}
  body:has(.wilkzeit-navigation) main{padding-bottom:calc(78px + env(safe-area-inset-bottom))}
+ body:has(.wilkzeit-navigation) main:has(~ footer[data-family-footer]){padding-bottom:12px}
+ body:has(.wilkzeit-navigation) main ~ footer[data-family-footer]{padding-bottom:calc(78px + env(safe-area-inset-bottom))}
 }
 
 main .hero :is([data-home-logout],.hero-logout,button[aria-label="Abmelden"],button[title="Abmelden"]){display:none!important}
@@ -632,7 +634,7 @@ body:has(main .hero) header [data-wilkzeit-home-wordmark] > .brand-paws .brand-p
 </section>
 <section id="family-view" hidden aria-labelledby="family-title">
  <div class="family-header"><h2 id="family-title" tabindex="-1"></h2></div><iframe id="family-app" title="Wilkzeit Familienbereich" referrerpolicy="no-referrer"></iframe>
- <dialog id="family-profiles-dialog" aria-labelledby="family-profiles-title"><form method="dialog" class="dialog-actions"><button class="secondary" autofocus>Schließen</button></form><h2 id="family-profiles-title">Aktive Benutzer</h2><ul id="family-list"></ul><template id="push-controls"><button class="secondary" id="push-toggle" type="button" aria-pressed="false" disabled>Push auf diesem Gerät einschalten</button><p class="status" id="push-status" role="status"></p></template><button class="secondary" id="logout" type="button">Abmelden</button></dialog>
+ <template id="push-controls"><button class="secondary" id="push-toggle" type="button" aria-pressed="false" disabled>Push auf diesem Gerät einschalten</button><p class="status" id="push-status" role="status"></p></template>
 </section>
 <dialog id="login" aria-labelledby="login-title">
  <h2 id="login-title">Bei Wilkzeit anmelden</h2>
@@ -1025,6 +1027,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ 'Die Patchnotes stehen näher an der Bildergalerie. Die Profilanzeige „Aktive Benutzer“ und der Zusatz in der Fußzeile wurden entfernt.',
  'Die Pfoten am Schriftzug sind weiter links und haben Abstand zum W.',
  'Die Pfoten am Wilkzeit-Schriftzug sind in Größe und Abstand auf die Wortmarke abgestimmt.',
  'Aktive Benutzer findest du im Patrick-Profil. Der alte Zugang im Fußbereich entfällt.',
@@ -1078,8 +1081,27 @@ function appendWebReleaseNotes(notes){
  (notes.querySelector('summary')??notes.firstElementChild)?.after(block);
 }
 function installFamilyPatchnotes(frame){
- const footer=[...frame.querySelectorAll('footer')].find(node=>node.textContent.includes('Familienbereich'));
+ const footer=frame.querySelector('footer[data-family-footer]')??[...frame.querySelectorAll('footer')].find(node=>node.textContent.includes('Familienbereich'));
  if(!footer)return;
+ if(!footer.hasAttribute('data-family-footer')){
+  const walker=frame.createTreeWalker(footer,NodeFilter.SHOW_TEXT,{
+   acceptNode(node){
+    return node.parentElement?.closest('details,[data-wilkzeit-release-footer],[data-wilkzeit-version]')
+     ?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT;
+   }
+  });
+  const caption=[];
+  while(walker.nextNode()){
+   const node=walker.currentNode;
+   const cleaned=node.data.replace(/Wilkzeit\s*[·•]\s*Familienbereich/i,'');
+   if(cleaned!==node.data)node.data=cleaned;
+   else if(node.data.trim())caption.push(node);
+  }
+  if(/^Wilkzeit\s*[·•]\s*Familienbereich$/i.test(caption.map(node=>node.data).join('').trim())){
+   for(const node of caption)node.remove();
+  }
+  footer.dataset.familyFooter='';
+ }
  let notes=footer.querySelector('.family-patchnotes')??frame.querySelector('.family-patchnotes');
  if(!notes){
   notes=frame.createElement('details');
@@ -1502,41 +1524,6 @@ function installFamilyTyping(frame){
  paintFamilyTyping(familyTyping);
 }
 const familyTabKey='wilkzeit.familyTab';
-function installActiveUsersShortcut(frame){
- const footer=[...frame.querySelectorAll('footer')].find(node=>node.textContent.includes('Wilkzeit')&&node.textContent.includes('Familienbereich'));
- if(footer){
-  const walker=frame.createTreeWalker(footer,NodeFilter.SHOW_TEXT,{
-   acceptNode(node){
-    return node.parentElement?.closest('details,[data-wilkzeit-release-footer],[data-wilkzeit-version]')
-     ?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT;
-   }
-  });
-  const caption=[];
-  while(walker.nextNode())caption.push(walker.currentNode);
-  if(/^Wilkzeit\s*·\s*Familienbereich$/i.test(caption.map(node=>node.data).join('').trim())){
-   for(const node of caption)node.remove();
-  }
- }
- const profile=frame.querySelector('#family-profile[open]');
- const existing=frame.querySelector('[data-active-users-shortcut]');
- if(calendarOwner!=='patrick'||!profile||profile.querySelector('#family-profile-title')?.textContent.trim()!==activeProfileName){
-  existing?.remove();
-  return;
- }
- if(existing)return;
- const button=frame.createElement('button');
- button.type='button';
- button.className='secondary';
- button.dataset.activeUsersShortcut='';
- button.textContent='Aktive Benutzer';
- button.setAttribute('aria-haspopup','dialog');
- button.addEventListener('click',()=>{
-  if(calendarOwner==='patrick'&&checkIdle()&&familyApp.contentDocument===frame&&!familyProfilesDialog.open)familyProfilesDialog.showModal();
- });
- const heading=profile.querySelector('.family-profile-heading')??profile.querySelector('#family-profile-title');
- if(heading)heading.after(button);
- else profile.append(button);
-}
 const familyChatWindows=new WeakMap();
 function installFamilyChatWindow(frame){
  const state={returnPage:'',background:null};
@@ -3218,16 +3205,10 @@ function attachHomeWordmark(frame){
 }
 function drawOnlineRings(){
  syncProfilePush();
- for(const row of document.querySelectorAll('#family-list [data-member-name]')){
-  const status=row.querySelector('[data-active-user-status]');
-  const text=onlineNames.has(row.dataset.memberName)?'Online':'Offline';
-  if(status&&status.textContent!==text)status.textContent=text;
- }
  const frame=familyApp.contentDocument;
  if(!frame)return;
  attachHomeWordmark(frame);
  rememberFamilyTab(frame);
- installActiveUsersShortcut(frame);
  drawHomeProfilePhotos(frame);
  drawUpcomingProfilePhotos(frame);
  applyProfileEditAccess(frame);
@@ -3366,7 +3347,6 @@ function watchProfileRings(){
  style.textContent+="\nmain .gallery .tile img.photo{width:100%;height:clamp(110px,32vw,160px);object-fit:contain;background:#7771}\nmain .gallery .tile figcaption > strong[hidden]{display:none!important}\n.wilkzeit-gallery-title{margin:0;padding:10px 12px 6px;font-size:1rem;overflow-wrap:anywhere}\n.wilkzeit-gallery-caption{margin:0 0 8px;white-space:pre-wrap;overflow-wrap:anywhere}\nform#upload [data-file-name]{display:none}\n[data-gallery-fields]{display:grid;gap:8px;flex:1 0 100%;min-width:0}\n[data-gallery-fields] label{display:grid;gap:4px}\n[data-gallery-fields] :is(input,textarea){width:100%;min-width:0;font:inherit;color:inherit;background:var(--card,#fff);border:1px solid var(--control-border,#d7c8e9);border-radius:12px;padding:8px 10px}\n";
  style.textContent+='\nbutton.wilkzeit-gallery-zoom{display:block;width:100%;padding:0;border:0;border-radius:0;background:transparent;cursor:zoom-in}button.wilkzeit-gallery-zoom:focus-visible{outline:2px solid #8959c4;outline-offset:-3px}';
  style.textContent+='\n[data-gallery-delete]{margin-top:8px;display:grid;gap:4px;justify-items:start}[data-gallery-delete] button{font-size:.875rem}';
- style.textContent+='\nbutton[data-active-users-shortcut]{display:inline-flex;align-items:center;min-height:44px;margin-block:8px}';
  style.textContent+='\nform#upload textarea[name=galleryCaption]{display:block;box-sizing:border-box;min-height:6rem;line-height:1.45;resize:vertical;overflow:auto}';
  style.textContent+='\nmain .gallery figure.tile[hidden]{display:none!important}[data-gallery-expand]{margin-block:10px 14px}';
  style.textContent+='\n[data-gallery-details]{flex:1 0 100%;min-width:0;border:1px solid var(--control-border,#d7c8e9);border-radius:14px;padding:8px 12px}[data-gallery-details] summary{font-weight:700;cursor:pointer}[data-gallery-details] [data-gallery-fields]{margin-top:10px}';
@@ -3631,19 +3611,6 @@ async function openFamilySession(token,deadline,expiresAt,keep=null){
   presenceTimer=setInterval(syncPresence,25000);
   scheduleSessionExpiry();
   document.querySelector('#family-title').textContent='Hallo, '+own.display_name+'!';
-  const list=document.querySelector('#family-list');
-  const activeUsers=calendarOwner==='patrick'?profiles.filter(item=>item.login_enabled):[];
-  list.replaceChildren(...activeUsers.map(item=>{
-   const row=document.createElement('li');
-   row.dataset.memberName=item.display_name;
-   const name=document.createElement('strong');
-   name.textContent=item.display_name;
-   const status=document.createElement('span');
-   status.dataset.activeUserStatus='';
-   status.textContent=onlineNames.has(item.display_name)?'Online':'Offline';
-   row.append(name,' · ',status);
-   return row;
-  }));
   if(login.open)login.close('authenticated');
   intro.hidden=true;
   familyView.hidden=false;
@@ -3727,7 +3694,6 @@ loginForm.addEventListener('submit',async event=>{
 });
 function signOut(message=''){
  closeFamilyTyping();
- if(familyProfilesDialog.open)familyProfilesDialog.close();
  if(galleryPhotoDialog.open)galleryPhotoDialog.close();
  finishFamilyLoading();
  chatScrollTop=0;
@@ -3772,16 +3738,10 @@ function signOut(message=''){
  familyApp.removeAttribute("srcdoc");
  familyView.hidden=true;
  document.querySelector('#family-title').textContent='';
- document.querySelector('#family-list').replaceChildren();
  restoreEntry();
  document.querySelector('#session-notice').textContent=message;
  enter.focus();
 }
-const familyProfilesDialog=document.querySelector('#family-profiles-dialog');
-familyProfilesDialog.addEventListener('close',()=>{
- if(accessToken&&calendarOwner==='patrick')familyApp.contentDocument?.querySelector('[data-active-users-shortcut]')?.focus();
-});
-document.querySelector('#logout').addEventListener('click',()=>signOut());
 const forgotPassword=document.querySelector('#forgot-password');
 const recoveryForm=document.querySelector('#recovery-form');
 const passwordDialog=document.querySelector('#set-password');
