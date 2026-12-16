@@ -1272,6 +1272,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ 'Das Wilkzeit-Logo im Familienchat erscheint wie auf der Startseite.',
  'Der Familienchat nutzt mehr Platz für Nachrichten, zeigt je Profil einen Farbpunkt und hält die Kameravorschau beim Öffnen auf gleicher Größe.',
  'Der Familienchat hat eine neue Ansicht mit farbigen Nachrichtenblasen und beschrifteten Schaltflächen.',
  'Die Einkaufsliste zeigt einen Block pro Geschäft mit feinen Linien zwischen den Kategorien. Im Artikelmenü steht „Bearbeiten“.',
@@ -4810,7 +4811,7 @@ function watchProfileRings(){
 body .wilkzeit-family-chat-window[open]{
  --chat-gutter:clamp(12px,4.2vw,24px);--chat-line:#daccea;--chat-controls:#f0e8fa;
  --chat-text:#211a32;--chat-secondary:#675b76;--chat-action:#563594;--chat-button:#fcf9fe;
- padding:clamp(8px,2.4vw,16px) 0 0;gap:12px;color:var(--chat-text);
+ padding:clamp(16px,5vw,36px) 0 0;gap:12px;color:var(--chat-text);
  background:linear-gradient(115deg,#efe5f7,#f6f0fa 52%,#e8ecf7);backdrop-filter:none;
 }
 html[data-theme=dark] body .wilkzeit-family-chat-window[open]{
@@ -4822,8 +4823,6 @@ body .wilkzeit-family-chat-window>header{
  width:min(calc(100% - var(--chat-gutter)*2),760px);gap:10px 12px;
 }
 body .wilkzeit-family-chat-window>header h2{color:inherit;font-weight:800;font-size:clamp(22px,6.1vw,36px);line-height:1.13}
-body .wilkzeit-family-chat-window>header [data-wilkzeit-brand]{min-height:20px}
-body .wilkzeit-family-chat-window>header [data-wilkzeit-wordmark]{font-size:clamp(16px,4.4vw,24px)!important}
 body .wilkzeit-family-chat-window>header .wilkzeit-chat-close{
  width:clamp(39px,10.6vw,52px);height:clamp(39px,10.6vw,52px);
  border:1px solid var(--chat-line);background:var(--chat-button);color:var(--chat-action);border-radius:12px;
