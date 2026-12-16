@@ -433,6 +433,18 @@ html[data-theme=dark] .home-event[data-home-event-accent="2"]{background:#223c33
 .home-event-time{opacity:.82;font-size:.86em}
 .home-event-people{display:flex;flex-wrap:wrap;gap:3px}
 .home-event-people>span{display:inline-flex;align-items:center;gap:4px;padding:2px 6px;border-radius:20px;background:#fff;color:#241b2f;font-size:clamp(9px,2.8vw,13px)}
+.planner-icon{display:inline-block;width:1.15em;height:1.15em;vertical-align:-.18em;flex:none}
+[data-planner-mark]{display:inline-flex;gap:3px;margin-inline-end:.28em;color:var(--ink,#503180)}
+[data-day] > [data-planner-mark]{display:flex;justify-content:center;margin:0;font-size:.72em}
+[data-planner-open]{margin-block:0 10px}
+[data-planner-picker]{width:min(560px,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:auto;background:var(--card,#faf4ff);color:var(--ink,#30234c)}
+[data-planner-picker] header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+[data-planner-picker] h2{margin:0;font-size:clamp(18px,5vw,25px)}
+[data-planner-picker] label,[data-planner-picker] select{display:block;width:100%;margin-block:6px}
+.planner-icon-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.planner-icon-grid button{display:grid;justify-items:center;align-content:center;gap:4px;padding:7px 3px;min-height:60px;font-size:clamp(11px,3vw,14px);line-height:1.15}
+.planner-icon-grid button .planner-icon{width:24px;height:24px}
+.planner-icon-grid button[aria-pressed=true]{background:#6841ab;color:white;border-color:#8056bf}
 [data-chat-web-link]{color:inherit;text-decoration:underline;overflow-wrap:anywhere}
 footer[data-family-footer]{margin-block-start:12px;padding-block-start:8px}
 html[data-theme=dark] .home-event-people>span{background:#272030;color:var(--ink)}
@@ -1035,6 +1047,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ 'Kalender und To-Do haben eine Auswahl an Symbolen für Freizeit, Termine und Haushalt. Die Zuordnung wird gemeinsam gespeichert.',
  'Weblinks im Familienchat lassen sich antippen und öffnen.',
  '„Enter“ und „Als Gast eintreten“ spielen die Bausteinanimation im selben Tempo ab.',
  'Auf der Einstiegsseite steht Wilkzeit im Bogen über den Bausteinen. Die beiden Einstiegsschaltflächen stehen darunter.',
@@ -2328,6 +2341,7 @@ function installCalendarSearch(frame){
      content.className='home-event-content';
      const name=frame.createElement('strong');
      name.textContent=entry.title;
+     putPlannerSymbol(name,entry.icon);
      const detail=frame.createElement('span');
      detail.className='home-event-time';
      detail.textContent=[entry.schedule,entry.type,entry.status].filter(Boolean).join(' · ');
@@ -3225,6 +3239,217 @@ function openCalendarSubscriptions(frame,state){
  frame.body.append(dialog);
  dialog.showModal();
 }
+const plannerIcons={
+ calendar:{
+  gaming:['Zocken','M7 7h10c2 0 3 2 4 5l1 4c0 3-3 3-4 1l-2-2H8l-2 2c-2 2-4 1-4-1l1-4c1-3 2-5 4-5Zm0 3v4m-2-2h4m6-1h.01m3 2h.01'],
+  dice:['Brettspiele','M5 4h14l1 1v14l-1 1H5l-1-1V5Zm3 4h.01m8 0h.01m-4 4h.01m-4 4h.01m8 0h.01'],
+  movie:['Kino','M3 9h18v11H3Zm0 0L2 5l17-4 1 4Zm4-5 3 4m3-5 3 4M3 13h18'],
+  music:['Musik','M10 19V5l10-2v14M10 19c0 2-6 3-6 0s6-4 6 0Zm10-2c0 2-6 3-6 0s6-4 6 0Z'],
+  outing:['Ausflug','M12 3v18M4 5h14l3 3-3 3H4Zm16 8H6l-3 3 3 3h14Z'],
+  sport:['Sport','M2 9v6m4-8v10m12-10v10m4-8v6M6 12h12'],
+  food:['Essen','M4 3v6a3 3 0 0 0 6 0V3M7 3v18m13 0V3c-3 2-4 5-4 9h4'],
+  therapy:['Therapie','M12 21S2 15 2 8a5 5 0 0 1 10-1 5 5 0 0 1 10 1c0 7-10 13-10 13ZM4 12h4l2-3 2 6 2-3h6'],
+  doctor:['Arzt','M5 3H3v5a4 4 0 0 0 8 0V3H9M7 12v4a4 4 0 0 0 8 0v-2m4 0a2 2 0 1 0-4 0 2 2 0 1 0 4 0Z'],
+  school:['Schule / Kita','M5 21V9a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v12Zm4-15V3h6v3m-7 9h8v6m-8-10h8'],
+  birthday:['Geburtstag','M3 21h18v-8H3Zm0-4c2 0 3-2 4-2s3 3 5 3 3-3 5-3 2 2 4 2M8 13V9m4 4V8m4 5V9M8 6h.01M12 5h.01m4 1h.01'],
+  pet:['Haustier','M12 12c-2 0-7 4-7 7s5 2 7 1c2 1 7 2 7-1s-5-7-7-7ZM5 9h.01M9 5h.01m6 0h.01m4 4h.01'],
+  work:['Arbeit','M3 7h18v13H3Zm5 0V4h8v3M3 12c5 3 13 3 18 0m-9 0v4'],
+  travel:['Reise','M3 8h18v12H3Zm5 0V4h8v4M7 8v12m10-12v12'],
+  shopping:['Einkauf','M2 4h3l3 11h10l3-8H6m3 13h.01m8 0h.01'],
+  rest:['Freizeit','M12 21S3 16 3 9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c0 7-9 12-9 12Z']
+ },
+ tasks:{
+  tidy:['Aufräumen','M3 9h18v12H3ZM2 5h20v4H2Zm7 8h6'],
+  vacuum:['Saugen','M5 4h6v8H5Zm3 8v3h9a4 4 0 0 1 0 8h-4m-2-3h5m-8-5h.01'],
+  mop:['Wischen','M17 3 9 15m-4-1 8 5-2 3H3l2-8Z'],
+  dust:['Staub wischen','M15 3 7 17m3-11 5 3M5 17l6 3-1 2H3l2-5Zm12-7v4m-2-2h4'],
+  laundry:['Wäsche waschen','M4 3h16v18H4Zm0 5h16M8 5h.01m4 0h.01m4 10a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z'],
+  folding:['Wäsche falten','M4 7l5-4h6l5 4-3 4-2-1v11H9V10l-2 1Z'],
+  ironing:['Bügeln','M3 18h18l-2-6H9c-3 0-5 2-6 6Zm8-6 2-5h5m-8 8h7'],
+  dishes:['Geschirr','M3 4v5a2 2 0 0 0 4 0V4M5 4v16m13-3a5 5 0 1 0 0-10 5 5 0 0 0 0 10Z'],
+  kitchen:['Küche putzen','M3 11h18v10H3Zm3 0V6a3 3 0 0 1 6 0m-5 9h4m3 0h4'],
+  cooking:['Kochen','M4 10h16v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4Zm-2 2h2m16 0h2M4 7h16m-10 0V4h4v3'],
+  fridge:['Kühlschrank','M5 3h14v18H5Zm0 7h14m-11-4v1m0 7v3'],
+  bath:['Bad putzen','M3 12h18v3a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5Zm3 0V6a3 3 0 0 1 6 0m-4 14-1 2m10-2 1 2'],
+  toilet:['WC putzen','M4 3h6v9H4Zm6 9h11c0 5-3 7-7 7H9l-2 3H4l2-10'],
+  sheets:['Betten beziehen','M3 6v15m18-9v9M3 18h18M3 13h18M7 13V9h5v4m0-4h7v4'],
+  windows:['Fenster putzen','M3 3h18v18H3Zm9 0v18M3 12h18'],
+  trash:['Müll rausbringen','M3 6h18m-15 0 1 15h10l1-15M9 6V3h6v3m-5 7v4m4-4v4'],
+  shopping:['Einkauf','M2 4h3l3 11h10l3-8H6m3 13h.01m8 0h.01'],
+  garden:['Garten / Balkon','M12 21V10m0 4c-6 0-8-4-8-8 4 0 8 2 8 8Zm0-3c0-5 4-7 8-7 0 4-2 7-8 7Zm-5 10h10'],
+  pets:['Haustiere','M12 12c-2 0-7 4-7 7s5 2 7 1c2 1 7 2 7-1s-5-7-7-7ZM5 9h.01M9 5h.01m6 0h.01m4 4h.01'],
+  repair:['Reparieren','m14 7 4-4a6 6 0 0 1-7 8L4 20a2 2 0 0 1-3-3l9-7a6 6 0 0 1 8-7'],
+  paperwork:['Papierkram','M5 3h10l4 4v14H5Zm9 0v5h5M8 12h8m-8 4h8']
+ }
+};
+const plannerSnapshots={};
+const plannerItemId=(section,item)=>section==='calendar'?item[6]:item.id;
+const plannerItemIcon=(section,item)=>section==='calendar'?item[10]:item.icon;
+function plannerIconSvg(section,key){
+ const icon=Object.hasOwn(plannerIcons[section],key)?plannerIcons[section][key]:null;
+ if(!icon)return '';
+ return '<svg class="planner-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+icon[1]+'"/></svg>';
+}
+function plannerItemSymbol(section,id,fallback){
+ const item=plannerSnapshots[section]?.items.get(String(id));
+ return plannerIconSvg(section,item?plannerItemIcon(section,item):fallback);
+}
+window.wilkzeitCalendarSymbol=(id,fallback)=>plannerItemSymbol('calendar',id,fallback);
+function rememberPlannerItems(section,result){
+ if(!Object.hasOwn(plannerIcons,section)||!Array.isArray(result?.payload)||!Number.isInteger(result.revision))return;
+ if(result.revision< (plannerSnapshots[section]?.revision??-1))return;
+ plannerSnapshots[section]={revision:result.revision,items:new Map(result.payload.map(item=>[String(plannerItemId(section,item)),item]))};
+}
+function writePlannerIcon(section,item,icon){
+ if(section==='tasks')return {...item,icon};
+ const entry=item.slice();
+ entry[9]??=entry[3];
+ entry[10]=icon;
+ return entry;
+}
+function preservePlannerIcons(section,revision,payload){
+ const saved=plannerSnapshots[section];
+ if(!saved||saved.revision!==revision||!Array.isArray(payload))return payload;
+ return payload.map(item=>{
+  const previous=saved.items.get(String(plannerItemId(section,item)));
+  const icon=previous&&plannerItemIcon(section,previous);
+  return icon&&plannerItemIcon(section,item)===undefined?writePlannerIcon(section,item,icon):item;
+ });
+}
+async function openPlannerIcons(frame,section){
+ if(!checkIdle()||frame!==familyApp.contentDocument)return;
+ const token=accessToken;
+ const dialog=frame.createElement('dialog');
+ dialog.dataset.plannerPicker='';
+ dialog.setAttribute('aria-labelledby','planner-picker-title');
+ const recordLabel=section==='calendar'?'Termin':'Aufgabe';
+ dialog.innerHTML='<header><h2 id="planner-picker-title">Symbol zuordnen</h2><form method="dialog"><button class="secondary">Schließen</button></form></header><form data-planner-editor><label>'+recordLabel+'<select required></select></label><div class="planner-icon-grid" role="group" aria-label="Symbole auswählen"></div><p role="status">Wird geladen …</p><button type="submit" disabled>Speichern</button></form>';
+ frame.body.append(dialog);
+ dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+ dialog.showModal();
+ const form=dialog.querySelector('[data-planner-editor]');
+ const select=form.querySelector('select');
+ const status=form.querySelector('[role=status]');
+ const grid=form.querySelector('.planner-icon-grid');
+ const save=form.querySelector('[type=submit]');
+ let chosen;
+ const refresh=()=>{
+  for(const button of grid.querySelectorAll('button'))button.setAttribute('aria-pressed',String(button.value===chosen));
+ };
+ const snapshot=await window.wilkzeitData('section',{p_section:section,p_revision:null,p_payload:null}).catch(()=>null);
+ if(!dialog.isConnected||token!==accessToken)return;
+ if(!snapshot){status.textContent='Einträge konnten nicht geladen werden.';return}
+ const options=(snapshot.payload??[]).filter(item=>section!=='calendar'||item[7]===calendarOwner);
+ if(!options.length){status.textContent=section==='calendar'?'Du hast noch keine eigenen Termine.':'Es gibt noch keine Aufgaben.';return}
+ for(const item of options){
+  const label=section==='calendar'?item[1]+' · '+item[3]+(item[4]?' · '+item[4]:''):item.title;
+  select.add(new frame.defaultView.Option(label,String(plannerItemId(section,item))));
+ }
+ for(const [key,[label]] of Object.entries({'':['Ohne Symbol'],...plannerIcons[section]})){
+  const button=frame.createElement('button');
+  button.type='button';
+  button.value=key;
+  button.innerHTML=plannerIconSvg(section,key);
+  const caption=frame.createElement('span');
+  caption.textContent=label;
+  button.append(caption);
+  button.onclick=()=>{chosen=key;refresh()};
+  grid.append(button);
+ }
+ function loadSelection(){
+  const item=options.find(item=>String(plannerItemId(section,item))===select.value);
+  chosen=plannerItemIcon(section,item)??'';
+  refresh();
+ }
+ select.onchange=loadSelection;
+ loadSelection();
+ status.textContent='';
+ save.disabled=false;
+ form.onsubmit=async event=>{
+  event.preventDefault();
+  const id=select.value;
+  const icon=chosen;
+  const previous=options.find(item=>String(plannerItemId(section,item))===id);
+  form.inert=true;
+  status.textContent='Wird gespeichert …';
+  try{
+   const fresh=await window.wilkzeitData('section',{p_section:section,p_revision:null,p_payload:null});
+   if(!dialog.isConnected||token!==accessToken)return;
+   const item=fresh.payload.find(item=>String(plannerItemId(section,item))===id);
+   if(!item||section==='calendar'&&item[7]!==calendarOwner)throw new Error('Der Eintrag ist nicht mehr verfügbar.');
+   if((plannerItemIcon(section,item)??'')!==(plannerItemIcon(section,previous)??'')){
+    options[options.indexOf(previous)]=item;
+    loadSelection();
+    throw new Error('Das Symbol wurde inzwischen geändert. Wähle es erneut aus.');
+   }
+   if((plannerItemIcon(section,item)??'')!==icon){
+    const payload=fresh.payload.map(record=>record===item?writePlannerIcon(section,record,icon):record);
+    const result=await window.wilkzeitData('section',{p_section:section,p_revision:fresh.revision,p_payload:payload});
+    if(result.conflict)throw new Error('Die Liste wurde gerade geändert. Versuche es erneut.');
+    options[options.indexOf(previous)]=writePlannerIcon(section,item,icon);
+   }
+   frame.defaultView.wilkzeitUpdateUpcoming?.();
+   installPlannerIcons(frame);
+   status.textContent='Symbol gespeichert.';
+  }catch(error){status.textContent=error.message||'Das Symbol konnte nicht gespeichert werden.'}
+  finally{form.inert=false}
+ };
+}
+function putPlannerSymbol(title,svg){
+ const current=title.querySelector(':scope > [data-planner-mark]');
+ if(current?.innerHTML===svg||!current&&!svg)return;
+ if(!svg){current?.remove();return}
+ const mark=current??title.ownerDocument.createElement('span');
+ mark.dataset.plannerMark='';
+ mark.innerHTML=svg;
+ if(!current)title.prepend(mark);
+}
+function installPlannerIcons(frame){
+ const main=frame.querySelector('main');
+ const heading=main?.querySelector('h1,h2');
+ if(!heading)return;
+ const page=frame.querySelector('nav [aria-current=page][data-page]')?.dataset.page??heading.textContent.trim();
+ const section=page==='Kalender'?'calendar':page==='To-Do'?'tasks':null;
+ if(!section)return;
+ if(!main.querySelector('[data-planner-open]')){
+  const button=frame.createElement('button');
+  button.type='button';
+  button.className='secondary';
+  button.dataset.plannerOpen='';
+  button.textContent=section==='calendar'?'Terminsymbole':'Aufgabensymbole';
+  button.onclick=()=>openPlannerIcons(frame,section);
+  heading.after(button);
+ }
+ if(section==='tasks'){
+  const byTitle=new Map();
+  for(const item of plannerSnapshots.tasks?.items.values()??[]){
+   const key=item.title.trim();
+   const icon=plannerItemIcon('tasks',item)??'';
+   byTitle.set(key,byTitle.has(key)&&byTitle.get(key)!==icon?'':icon);
+  }
+  for(const title of main.querySelectorAll('.item strong,.item b,.item label span')){
+   putPlannerSymbol(title,plannerIconSvg('tasks',byTitle.get(title.textContent.trim())));
+  }
+  return;
+ }
+ const byDay=new Map();
+ for(const item of plannerSnapshots.calendar?.items.values()??[]){
+  const key=plannerItemIcon('calendar',item);
+  if(!key||item[8]==='cancelled')continue;
+  const icons=byDay.get(item[3])??new Set();
+  icons.add(key);
+  byDay.set(item[3],icons);
+ }
+ for(const cell of main.querySelectorAll('button[data-day]')){
+  const svg=[...(byDay.get(cell.dataset.day)??[])].slice(0,2).map(key=>plannerIconSvg('calendar',key)).join('');
+  putPlannerSymbol(cell,svg);
+ }
+ for(const card of main.querySelectorAll('[data-planner-event]')){
+  const title=card.querySelector('.home-event-content strong,.home-event-content b');
+  if(title)putPlannerSymbol(title,plannerItemSymbol('calendar',card.dataset.plannerEvent));
+ }
+}
+
 function arrangeCalendarEntryFields(frame){
  const main=frame.querySelector('main');
  if(main?.querySelector('h1')?.textContent.trim()!=='Kalender')return;
@@ -3288,6 +3513,7 @@ function drawOnlineRings(){
  showCalendarDelete(frame);
  installCalendarSearch(frame);
  installCalendarMenu(frame);
+ installPlannerIcons(frame);
  arrangeCalendarEntryFields(frame);
  arrangeShoppingAmountDialog(frame);
  decorateGallery(frame);
@@ -3460,10 +3686,18 @@ window.wilkzeitData=async function(area,payload){
  const token=accessToken;
  const upload=area==='gallery'&&payload?.p_id;
  const draft=upload?galleryDraft:null;
- const body=upload?{...payload,p_title:draft?.title??'',p_caption:draft?.caption??''}:payload;
+ let body=upload?{...payload,p_title:draft?.title??'',p_caption:draft?.caption??''}:payload;
+ if(area==='section'&&Object.hasOwn(plannerIcons,payload?.p_section)&&payload.p_revision!=null){
+  body={...body,p_payload:preservePlannerIcons(payload.p_section,payload.p_revision,payload.p_payload)};
+ }
  const response=await request('/rest/v1/rpc/wilkzeit_'+area+'_sync',body,token);
  if(!response.ok)throw new Error('Speicherung gerade nicht erreichbar');
  const result=await response.json();
+ if(token===accessToken&&area==='section'&&Object.hasOwn(plannerIcons,payload?.p_section)){
+  rememberPlannerItems(payload.p_section,result);
+  const frame=familyApp.contentDocument;
+  if(frame)installPlannerIcons(frame);
+ }
  if(token===accessToken&&area==='section'&&payload?.p_section==='meals'&&Number.isInteger(result?.revision)&&result.revision>=mealAnchorRevision&&/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(result.payload?.anchor??'')){
   mealAnchorRevision=result.revision;
   sharedMealAnchor=result.payload.anchor;
@@ -3634,9 +3868,9 @@ async function openFamilySession(token,deadline,expiresAt,keep=null){
   loadProfileTheme();
   calendarOwner=own.slug;
   editableProfiles=new Set(allowedProfiles);
-  const upcomingScript="window.wilkzeitEventDateCard=wilkzeitEventDateCard;\nwindow.wilkzeitEventPeople=wilkzeitEventPeople;\nconst wilkzeitShortDate=new Intl.DateTimeFormat('de-DE',{day:'numeric',month:'short',timeZone:'UTC'});\nconst wilkzeitCalendarClock=new Intl.DateTimeFormat('de-DE',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});\nwindow.wilkzeitUpdateUpcoming=function(){\n const card=document.querySelector('main .upcoming');\n const heading=card?.querySelector(':scope > .heading');\n if(!heading||typeof events==='undefined'||typeof eventRow!=='function')return;\n const clock=Object.fromEntries(wilkzeitCalendarClock.formatToParts(new Date()).map(({type,value})=>[type,value]));\n const today=clock.year+'-'+clock.month+'-'+clock.day;\n const now=clock.hour+':'+clock.minute;\n const time=value=>typeof value==='string'&&/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(value)?value:'';\n const pending=events.filter(entry=>{\n  if(entry[8]==='cancelled'||entry[8]==='done'||typeof entry[3]!=='string')return false;\n  const last=typeof entry[9]==='string'&&entry[9]>=entry[3]?entry[9]:entry[3];\n  if(last<today)return false;\n  if(last>today)return true;\n  const start=time(entry[4]);\n  const end=time(entry[5]);\n  const expiry=end&&(last!==entry[3]||end>=start)?end:last===entry[3]?start:'';\n  return !expiry||expiry>now;\n }).sort((a,b)=>a[3].localeCompare(b[3])||time(a[4]).localeCompare(time(b[4])));\n const displayDay=entry=>entry[3]<today?today:entry[3];\n const firstDay=pending.length?displayDay(pending[0]):null;\n const firstDayEntries=pending.filter(entry=>displayDay(entry)===firstDay);\n const upcoming=firstDayEntries.length>3?firstDayEntries:pending.slice(0,3);\n const key=JSON.stringify([today,upcoming]);\n if(card.dataset.upcomingEntries===key)return;\n const output=document.createElement('template');\n output.innerHTML=upcoming.map((entry,index)=>{\n  const rawDate=displayDay(entry);\n  const start=time(entry[4]),end=time(entry[5]);\n  const when=entry[9]>entry[3]?'Bis '+wilkzeitShortDate.format(new Date(entry[9]+'T12:00:00Z')):start&&end?start+'–'+end:start||end||'Ganztägig';\n  const people=wilkzeitEventPeople(participants(entry[0]));\n  return '<button type=\"button\" class=\"home-event\" data-home-event-date=\"'+rawDate+'\" data-home-event-accent=\"'+index+'\">'+wilkzeitEventDateCard(rawDate,today)+'<span class=\"home-event-content\"><strong>'+escapeHtml(entry[1])+'</strong><span class=\"home-event-time\">'+escapeHtml(when)+'</span><span class=\"home-event-people\">'+people+'</span></span><span class=\"home-event-arrow\" aria-hidden=\"true\">›</span></button>';\n }).join('')||'<p>Keine Termine geplant.</p>';\n heading.querySelector('button,a')?.remove();\n card.dataset.upcomingEntries=key;\n card.replaceChildren(heading,output.content);\n};\ndocument.addEventListener('click',event=>{\n const button=event.target.closest('[data-home-event-date]');\n if(!button)return;\n document.querySelector('nav [data-page=\"Kalender\"]')?.click();\n selected=button.dataset.homeEventDate;\n const dayView=[...document.querySelectorAll('main button')].find(item=>item.textContent.trim()==='Tag');\n if(dayView)dayView.click();\n else render();\n});\n";
+  const upcomingScript="window.wilkzeitEventDateCard=wilkzeitEventDateCard;\nwindow.wilkzeitEventPeople=wilkzeitEventPeople;\nconst wilkzeitShortDate=new Intl.DateTimeFormat('de-DE',{day:'numeric',month:'short',timeZone:'UTC'});\nconst wilkzeitCalendarClock=new Intl.DateTimeFormat('de-DE',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});\nwindow.wilkzeitUpdateUpcoming=function(){\n const card=document.querySelector('main .upcoming');\n const heading=card?.querySelector(':scope > .heading');\n if(!heading||typeof events==='undefined'||typeof eventRow!=='function')return;\n const clock=Object.fromEntries(wilkzeitCalendarClock.formatToParts(new Date()).map(({type,value})=>[type,value]));\n const today=clock.year+'-'+clock.month+'-'+clock.day;\n const now=clock.hour+':'+clock.minute;\n const time=value=>typeof value==='string'&&/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(value)?value:'';\n const pending=events.filter(entry=>{\n  if(entry[8]==='cancelled'||entry[8]==='done'||typeof entry[3]!=='string')return false;\n  const last=typeof entry[9]==='string'&&entry[9]>=entry[3]?entry[9]:entry[3];\n  if(last<today)return false;\n  if(last>today)return true;\n  const start=time(entry[4]);\n  const end=time(entry[5]);\n  const expiry=end&&(last!==entry[3]||end>=start)?end:last===entry[3]?start:'';\n  return !expiry||expiry>now;\n }).sort((a,b)=>a[3].localeCompare(b[3])||time(a[4]).localeCompare(time(b[4])));\n const displayDay=entry=>entry[3]<today?today:entry[3];\n const firstDay=pending.length?displayDay(pending[0]):null;\n const firstDayEntries=pending.filter(entry=>displayDay(entry)===firstDay);\n const upcoming=firstDayEntries.length>3?firstDayEntries:pending.slice(0,3);\n const symbols=upcoming.map(entry=>parent.wilkzeitCalendarSymbol?.(entry[6],entry[10])??'');\n const key=JSON.stringify([today,upcoming,symbols]);\n if(card.dataset.upcomingEntries===key)return;\n const output=document.createElement('template');\n output.innerHTML=upcoming.map((entry,index)=>{\n  const rawDate=displayDay(entry);\n  const start=time(entry[4]),end=time(entry[5]);\n  const when=entry[9]>entry[3]?'Bis '+wilkzeitShortDate.format(new Date(entry[9]+'T12:00:00Z')):start&&end?start+'–'+end:start||end||'Ganztägig';\n  const people=wilkzeitEventPeople(participants(entry[0]));\n  return '<button type=\"button\" class=\"home-event\" data-home-event-date=\"'+rawDate+'\" data-home-event-accent=\"'+index+'\">'+wilkzeitEventDateCard(rawDate,today)+'<span class=\"home-event-content\"><strong>'+symbols[index]+escapeHtml(entry[1])+'</strong><span class=\"home-event-time\">'+escapeHtml(when)+'</span><span class=\"home-event-people\">'+people+'</span></span><span class=\"home-event-arrow\" aria-hidden=\"true\">›</span></button>';\n }).join('')||'<p>Keine Termine geplant.</p>';\n heading.querySelector('button,a')?.remove();\n card.dataset.upcomingEntries=key;\n card.replaceChildren(heading,output.content);\n};\ndocument.addEventListener('click',event=>{\n const button=event.target.closest('[data-home-event-date]');\n if(!button)return;\n document.querySelector('nav [data-page=\"Kalender\"]')?.click();\n selected=button.dataset.homeEventDate;\n const dayView=[...document.querySelectorAll('main button')].find(item=>item.textContent.trim()==='Tag');\n if(dayView)dayView.click();\n else render();\n});\n";
   const mealStartScript="let wilkzeitAppliedMealAnchor;\nfunction wilkzeitMealWeekday(offset){\n return new Intl.DateTimeFormat('de-DE',{weekday:'long',timeZone:'UTC'}).format(new Date(shiftDate(mealWeek,offset)+'T12:00:00Z'));\n}\nwindow.wilkzeitApplyMealStart=function(anchor,showChosenDate=false){\n if(typeof mealAnchor==='undefined'||typeof mealWeek==='undefined'||(!showChosenDate&&wilkzeitAppliedMealAnchor===anchor))return;\n wilkzeitAppliedMealAnchor=anchor;\n const todayStamp=Date.parse(sampleDay(0));\n const offset=Math.max(0,Math.floor((todayStamp-Date.parse(anchor))/604800000));\n const nextWeek=showChosenDate?anchor:shiftDate(anchor,offset*7);\n const changed=mealAnchor!==anchor||mealWeek!==nextWeek;\n mealAnchor=anchor;\n mealWeek=nextWeek;\n if(changed&&page==='Speiseplan')render();\n};\n";
-  const calendarSearchScript="window.wilkzeitCalendarSearch=function(query,person){\n const fold=value=>String(value??'').toLocaleLowerCase('de-DE').normalize('NFD').replace(/\\p{M}/gu,'').replace(/\u00df/g,'ss');\n const terms=fold(query).trim().split(/\\s+/).filter(Boolean);\n const today=sampleDay(0);\n const entries=events.filter(entry=>/^\\d{4}-\\d{2}-\\d{2}$/.test(entry[3])).map(entry=>({\n  title:String(entry[1]??''),type:String(entry[2]??''),start:entry[3],time:entry[4]??'',\n  end:entry[9]>=entry[3]?entry[9]:entry[3],schedule:eventSchedule(entry),\n  names:participants(entry[0]),status:entry[8]==='cancelled'?'Abgesagt':entry[8]==='done'?'Erledigt':''\n }));\n const names=[...new Set([...Object.keys(people),...entries.flatMap(entry=>entry.names)])];\n const matches=entries.filter(entry=>\n  (!person||entry.names.includes(person))&&\n  terms.every(term=>fold([entry.title,entry.type,...entry.names].join(' ')).includes(term)));\n const upcoming=matches.filter(entry=>entry.end>=today);\n const past=matches.filter(entry=>entry.end<today);\n const order=(a,b)=>a.start.localeCompare(b.start)||String(a.time).localeCompare(String(b.time));\n upcoming.sort(order);\n past.sort((a,b)=>order(b,a));\n return {names,upcoming,past};\n};\n";
+  const calendarSearchScript="window.wilkzeitCalendarSearch=function(query,person){\n const fold=value=>String(value??'').toLocaleLowerCase('de-DE').normalize('NFD').replace(/\\p{M}/gu,'').replace(/\u00df/g,'ss');\n const terms=fold(query).trim().split(/\\s+/).filter(Boolean);\n const today=sampleDay(0);\n const entries=events.filter(entry=>/^\\d{4}-\\d{2}-\\d{2}$/.test(entry[3])).map(entry=>({\n  id:entry[6],icon:parent.wilkzeitCalendarSymbol?.(entry[6],entry[10])??'',title:String(entry[1]??''),type:String(entry[2]??''),start:entry[3],time:entry[4]??'',\n  end:entry[9]>=entry[3]?entry[9]:entry[3],schedule:eventSchedule(entry),\n  names:participants(entry[0]),status:entry[8]==='cancelled'?'Abgesagt':entry[8]==='done'?'Erledigt':''\n }));\n const names=[...new Set([...Object.keys(people),...entries.flatMap(entry=>entry.names)])];\n const matches=entries.filter(entry=>\n  (!person||entry.names.includes(person))&&\n  terms.every(term=>fold([entry.title,entry.type,...entry.names].join(' ')).includes(term)));\n const upcoming=matches.filter(entry=>entry.end>=today);\n const past=matches.filter(entry=>entry.end<today);\n const order=(a,b)=>a.start.localeCompare(b.start)||String(a.time).localeCompare(String(b.time));\n upcoming.sort(order);\n past.sort((a,b)=>order(b,a));\n return {names,upcoming,past};\n};\n";
   const dessertFact="'Lieblingsessen',details.favorite],";
   const dessertField="['favorite','Lieblingsessen','text'],";
   const profileKeys="['birthday','favorite','hobbies']";
@@ -3649,7 +3883,7 @@ async function openFamilySession(token,deadline,expiresAt,keep=null){
   const shoppingDraftGuard="!document.activeElement?.closest('form#shopping')&&!document.querySelector('form#shopping [data-shopping-category-picker][open]')&&!document.querySelector('form#shopping input[name=title]')?.value&&!document.querySelector('form#shopping input[name=amount]')?.value";
   const familyHtml=familySource
    .replace(/<p[^>]*>\s*Was steht bei uns an\?\s*<\/p>/i,'')
-   .replace("function eventRow(event){", "function wilkzeitEventDateCard(day,today){\n const wilkzeitShortDate=new Intl.DateTimeFormat('de-DE',{day:'numeric',month:'short',timeZone:'UTC'});\n const wilkzeitWeekday=new Intl.DateTimeFormat('de-DE',{weekday:'long',timeZone:'UTC'});\n if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(day))return '';\n const date=new Date(day+'T12:00:00Z');\n if(Number.isNaN(date.getTime()))return '';\n let weekday=wilkzeitWeekday.format(date);\n if(today===day)weekday='Heute';\n else if(today&&day===shiftDate(today,1))weekday='Morgen';\n return '<span class=\"home-event-date\"><strong>'+wilkzeitShortDate.format(date)+'</strong><span>'+weekday+'</span></span>';\n}\nfunction wilkzeitEventPeople(names){\n return names.map(person=>'<span data-home-event-person=\"'+escapeHtml(person)+'\">'+escapeHtml(person)+'</span>').join('');\n}\nfunction eventRow(event){\n const html=wilkzeitBaseEventRow(event);\n const date=wilkzeitEventDateCard(event[3]);\n if(!date)return html;\n const color=parent.wilkzeitSeriesColor?.(event[6]);\n const accent=new Date(event[3]+'T12:00:00Z').getUTCDate()%3;\n const style=color?' style=\"--event-color:'+escapeHtml(color)+'\"':'';\n return '<div class=\"home-event event-list-card\" data-home-event-accent=\"'+accent+'\"'+style+'>'+date+'<div class=\"home-event-content\">'+html+'</div></div>';\n}\nfunction wilkzeitBaseEventRow(event){")
+   .replace("function eventRow(event){", "function wilkzeitEventDateCard(day,today){\n const wilkzeitShortDate=new Intl.DateTimeFormat('de-DE',{day:'numeric',month:'short',timeZone:'UTC'});\n const wilkzeitWeekday=new Intl.DateTimeFormat('de-DE',{weekday:'long',timeZone:'UTC'});\n if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(day))return '';\n const date=new Date(day+'T12:00:00Z');\n if(Number.isNaN(date.getTime()))return '';\n let weekday=wilkzeitWeekday.format(date);\n if(today===day)weekday='Heute';\n else if(today&&day===shiftDate(today,1))weekday='Morgen';\n return '<span class=\"home-event-date\"><strong>'+wilkzeitShortDate.format(date)+'</strong><span>'+weekday+'</span></span>';\n}\nfunction wilkzeitEventPeople(names){\n return names.map(person=>'<span data-home-event-person=\"'+escapeHtml(person)+'\">'+escapeHtml(person)+'</span>').join('');\n}\nfunction eventRow(event){\n const html=wilkzeitBaseEventRow(event);\n const date=wilkzeitEventDateCard(event[3]);\n if(!date)return html;\n const color=parent.wilkzeitSeriesColor?.(event[6]);\n const accent=new Date(event[3]+'T12:00:00Z').getUTCDate()%3;\n const style=color?' style=\"--event-color:'+escapeHtml(color)+'\"':'';\n return '<div class=\"home-event event-list-card\" data-planner-event=\"'+escapeHtml(event[6]??'')+'\" data-home-event-accent=\"'+accent+'\"'+style+'>'+date+'<div class=\"home-event-content\">'+html+'</div></div>';\n}\nfunction wilkzeitBaseEventRow(event){")
    .replace("function render(){\n renderNavigation();", "let wilkzeitRenderedPage;\nfunction render(){\n if(wilkzeitRenderedPage!==page){\n  wilkzeitRenderedPage=page;\n  window.scrollTo({top:0,left:0,behavior:'instant'});\n }\n renderNavigation();")
    .replace("function home(){", "function wilkzeitTodayMeal(){\n const dayKey=sampleDay(0);\n const daysSinceAnchor=Math.round((Date.parse(dayKey)-Date.parse(mealAnchor))/86400000);\n const day=((daysSinceAnchor%7)+7)%7;\n const week=shiftDate(dayKey,-day);\n const meal=mealOverrides.get(week)?.[day];\n if(meal==null||!meals[meal])return '';\n const state=cookedMeals.get(week)?.[day];\n return `<section class=\"card wilkzeit-today-meal\"><div><strong>Heute auf dem Speiseplan</strong><div>${escapeHtml(meals[meal][0])}${state==='skipped'?' \u00b7 Ausgefallen':state===true?' \u00b7 Gekocht':''}</div></div>${go('Speiseplan','Speiseplan \u00f6ffnen')}</section>`;\n}\nfunction home(){")
    .replace("${upcomingTasks()}${gallery()}", "${upcomingTasks()}${wilkzeitTodayMeal()}${gallery()}")
@@ -3776,6 +4010,8 @@ function signOut(message=''){
  sharedMealAnchor='';
  mealAnchorRevision=-1;
  calendarSnapshot=undefined;
+ delete plannerSnapshots.calendar;
+ delete plannerSnapshots.tasks;
  calendarReturn=false;
  calendarDeleteMessage='';
  editableProfiles.clear();
@@ -4146,6 +4382,7 @@ startMusic();
       const row = doc.createElement('li');
       const title = doc.createElement('span');
       title.textContent = task.title;
+      putPlannerSymbol(title,plannerIconSvg('tasks',task.icon));
       row.append(title);
       if (task.frequency) {
         const frequency = doc.createElement('small');
@@ -4160,13 +4397,11 @@ startMusic();
     current.loaded = Date.now();
     current.pending = true;
     try {
-      const response = await request('/rest/v1/rpc/wilkzeit_section_sync',{p_section:'tasks',p_revision:null,p_payload:null},current.token);
-      if (!response.ok) throw new Error('Tasks unavailable');
-      const data = await response.json();
+      const data = await window.wilkzeitData('section',{p_section:'tasks',p_revision:null,p_payload:null});
       const entries = (Array.isArray(data?.payload) ? data.payload : [])
         .filter(task => typeof task?.title === 'string' && task.title.trim() && !task.done && !task.completed)
         .sort((a,b) => (rhythm.get(a.frequency) ?? 3)-(rhythm.get(b.frequency) ?? 3))
-        .slice(0,2).map(task => ({title:task.title.trim(),frequency:task.frequency}));
+        .slice(0,2).map(task => ({title:task.title.trim(),icon:task.icon,frequency:task.frequency}));
       current.result = {entries,message:'Keine Aufgaben vorhanden.'};
     } catch {
       current.result = {entries:[],message:'Aufgaben konnten nicht geladen werden.'};
