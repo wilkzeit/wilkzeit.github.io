@@ -253,6 +253,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 .guest-example [data-guest-tasks]{margin-bottom:8px}
 .guest-example .guest-task-link{min-height:44px;width:100%}
 html[data-theme=dark] .guest-example-list li{background:var(--surface,#302339);color:var(--ink)}
+
+#intro .intro h1{font:700 clamp(38px,10.6vw,58px)/1.05 Quicksand,ui-rounded,system-ui,sans-serif;letter-spacing:-.03em}
+#intro .intro h1 span{color:var(--letter)}
+html[data-theme=dark] #intro .intro h1 span{color:color-mix(in srgb,var(--letter),white 47%)}
 </style>
 <style id="wilkzeit-family-theme" media="not all">
 header nav.wilkzeit-navigation{display:flex;flex-wrap:nowrap;justify-content:center;gap:4px}
@@ -550,6 +554,15 @@ main .hero .profile-link .wilkzeit-online-dot{width:1px;height:1px;clip-path:ins
  main .hero .profile-link.wilkzeit-home-online .wilkzeit-home-avatar,
  main .hero .profile-link.wilkzeit-home-online::before,.family-avatar.wilkzeit-online{animation:none}
 }
+
+main .hero [data-home-greeting]{display:flex;flex-direction:column;align-items:flex-start;grid-column:1/-1;flex:0 0 100%;width:100%;min-width:0;gap:4px;padding-inline:10px;box-sizing:border-box}
+body:has(main .hero) main .hero [data-home-greeting] :is(h1,h2,h3){margin:0;font-size:clamp(23px,7vw,39px);white-space:nowrap;line-height:1.13}
+body:has(main .hero) main .hero [data-home-greeting] [data-home-greeting-date]{margin:0 0 10px;font-size:clamp(12px,4.1vw,17px);white-space:nowrap;line-height:1.3}
+main .upcoming .home-event .home-event-arrow{position:relative;display:block;padding:0;box-sizing:border-box;line-height:0;font-size:0}
+main .upcoming .home-event .home-event-arrow::before{content:'';position:absolute;inset:50% auto auto 50%;width:7px;height:12px;border:0;transform:translate(-50%,-50%);background:currentColor;clip-path:polygon(0 13%,25% 0,100% 50%,25% 100%,0 87%,56% 50%)}
+[data-wilkzeit-signout-confirm]{max-width:min(360px,calc(100vw - 32px));border:1px solid var(--line,#d9cfdf);border-radius:18px;padding:18px;background:var(--card,#faf4ff);color:var(--ink,#30234c)}
+[data-wilkzeit-signout-confirm] h2{margin:0 0 8px}
+[data-wilkzeit-signout-confirm] form{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
 </style>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="./wilkzeit-192.png">
@@ -560,7 +573,7 @@ main .hero .profile-link .wilkzeit-online-dot{width:1px;height:1px;clip-path:ins
 <div id="family-loading" role="status"><strong>Wilkzeit</strong><p>Wird geladen …</p></div>
 <main id="intro">
  <div class="intro">
-  <h1 aria-label="Wilkzeit"><span style="--letter:#6940a4">W</span><span style="--letter:#2451a5">i</span><span style="--letter:#247653">l</span><span style="--letter:#59606a">k</span><span style="--letter:#946004">z</span><span style="--letter:#a83b67">e</span><span style="--letter:#ac4f1f">i</span><span style="--letter:#6940a4">t</span></h1>
+  <h1 aria-label="Wilkzeit"><span style="--letter:#6940a4">W</span><span style="--letter:#2451a5">i</span><span style="--letter:#218562">l</span><span style="--letter:#875007">k</span><span style="--letter:#a94326">z</span><span style="--letter:#aa3868">e</span><span style="--letter:#6940a4">i</span><span style="--letter:#2451a5">t</span></h1>
   <div class="entry-actions"><button class="primary" id="enter" aria-haspopup="dialog">Enter</button>
   <button class="secondary" id="guest-enter" type="button">Als Gast eintreten</button></div>
   <p id="session-notice" class="status" role="status"></p>
@@ -991,6 +1004,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ 'Begrüßung und Datum stehen auf getrennten Zeilen. Einstiegslogo und Terminpfeile sind angepasst. Abmelden hat einen Wilkzeit-Dialog.',
  'Wortmarke, Datum, pulsierende Profilringe und Terminpfeile überarbeitet. Die Gastansicht zeigt die neue Startseite mit Beispielen.',
  'Die Startseite zeigt eine Vorschau auf zwei Aufgaben und hebt den nächsten Termin hervor.',
  'Termine in Kalender, Profil und Suche verwenden das Kartendesign der Startseite.',
@@ -1689,7 +1703,22 @@ function installProfileGallery(frame){
  logout.type='button';
  logout.dataset.profileLogout='';
  logout.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H4v16h6m-2-8h12m-5-5 5 5-5 5"/></svg><span>Abmelden</span>';
- logout.addEventListener('click',()=>{if(frame.defaultView.confirm('Möchtest du dich wirklich abmelden?'))signOut()});
+ logout.addEventListener('click',()=>{
+  if(frame.querySelector('[data-wilkzeit-signout-confirm]'))return;
+  const dialog=frame.createElement('dialog');
+  dialog.dataset.wilkzeitSignoutConfirm='';
+  dialog.setAttribute('aria-labelledby','wilkzeit-signout-title');
+  dialog.setAttribute('aria-describedby','wilkzeit-signout-message');
+  dialog.innerHTML='<h2 id="wilkzeit-signout-title">Abmelden</h2><p id="wilkzeit-signout-message">Möchtest du dich wirklich abmelden?</p><form method="dialog"><button class="secondary" value="cancel" autofocus>Abbrechen</button><button class="primary" value="confirm">Abmelden</button></form>';
+  dialog.addEventListener('close',()=>{
+   const confirm=dialog.returnValue==='confirm';
+   dialog.remove();
+   if(confirm && accessToken && familyApp.contentDocument===frame)signOut();
+   else if(logout.isConnected)logout.focus();
+  },{once:true});
+  frame.body.append(dialog);
+  dialog.showModal();
+ });
  details.after(logout);
  async function loadFavorites(){
   content.textContent='Favoriten werden geladen …';
@@ -3956,12 +3985,18 @@ startMusic();
   function showDate(doc, upcoming, now) {
     const greeting = doc.querySelector('main .hero :is(h1,h2,h3)');
     if (!greeting) return;
-    let date = greeting.parentElement.querySelector('[data-home-greeting-date]');
+    let header = greeting.closest('[data-home-greeting]');
+    if (!header) {
+      header = doc.createElement('div');
+      header.dataset.homeGreeting = '';
+      greeting.before(header);
+      header.append(greeting);
+    }
+    let date = header.querySelector('[data-home-greeting-date]');
     if (!date) {
       date = doc.createElement('time');
       date.dataset.homeGreetingDate = '';
-      date.style.display = 'block';
-      greeting.after(date);
+      header.append(date);
     }
     const parts = Object.fromEntries(berlinParts.formatToParts(now).map(({type,value}) => [type,value]));
     const day = parts.year+'-'+parts.month+'-'+parts.day;
