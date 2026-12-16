@@ -471,6 +471,7 @@ main[data-calendar-month-view]:has([data-calendar-day-overview]) [data-planner-e
 [data-calendar-day-overview] p{margin:5px 0 12px}
 [data-calendar-day-item]{position:relative;display:grid;gap:4px;text-align:start;padding:12px 34px 12px 12px;width:100%;margin-bottom:8px;color:var(--ink,#291e38);background:var(--calendar-tint);border-radius:13px}
 [data-calendar-day-item]::after{content:'›';position:absolute;inset-inline-end:13px;top:50%;translate:0 -50%;font-size:23px;color:var(--calendar-accent)}
+[data-week-emptied]{display:none!important}
 [data-calendar-ordered-week] [data-week-upcoming],[data-calendar-ordered-week] [data-week-past-list]{display:grid;gap:8px}
 [data-calendar-ordered-week] [data-week-past]{margin:0 0 10px}
 [data-calendar-ordered-week] [data-week-past]>summary{cursor:pointer;min-height:44px;padding:10px 12px;border:1px solid var(--control-border,#e3d8ee);border-radius:12px;background:var(--control,#f7f3fa);color:var(--control-ink,#5534a2)}
@@ -1113,6 +1114,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ 'In der Wochenansicht steht das Wochenraster wieder über der Terminliste. Leere Tagesblöcke entfallen.',
  'Der Abschnitt für abgelaufene Termine ist in der Wochenansicht auch ohne abgelaufene Einträge sichtbar.',
  'Abgelaufene Termine stehen in der Wochenansicht in einem aufklappbaren Abschnitt oberhalb der kommenden Termine.',
  'Die Wochenansicht zeigt kommende Termine chronologisch und abgelaufene darunter. Terminkacheln kennzeichnen Heute und Morgen.',
@@ -3848,21 +3850,29 @@ function arrangeCalendarWeek(frame,main,today,time){
   disclosure.addEventListener('toggle',()=>{
    if(disclosure.isConnected)weekPastExpanded.set(frame,disclosure.open);
   });
-  const firstGroup=oldHeading?.closest('.card, section')??oldHeading??cards.find(card=>card.isConnected)?.closest('.card, section');
-  if(firstGroup)firstGroup.before(section);
-  else main.append(section);
+ }
+ const cells=[...main.querySelectorAll('[data-day]')];
+ const rangeTitle=[...main.querySelectorAll('h2,h3,h4')].find(title=>/\d{1,2}\.\s*\p{L}+\.?.*\bbis\b.*\d{1,2}\./iu.test(title.textContent.trim()));
+ const weekGrid=rangeTitle?.closest('.card, section')??cells[0]?.closest('.card, section');
+ if(weekGrid&&weekGrid!==section&&!weekGrid.contains(section)){
+  const layers=main.querySelector('[data-calendar-layers-list]');
+  const anchor=layers&&weekGrid.compareDocumentPosition(layers)&Node.DOCUMENT_POSITION_FOLLOWING?layers:weekGrid;
+  if(anchor.nextElementSibling!==section)anchor.after(section);
+ }else if(!section.isConnected){
+  main.append(section);
  }
  const upcoming=section.querySelector('[data-week-upcoming]');
  const pastGroup=section.querySelector('[data-week-past]');
  const past=pastGroup.querySelector('[data-week-past-list]');
- const oldGroups=new Set(oldHeading?[oldHeading]:[]);
+ const oldGroups=new Set();
+ if(oldHeading)oldGroups.add(oldHeading.closest('.card, section')??oldHeading);
+ for(const title of main.querySelectorAll('h2,h3,h4')){
+  if(!/^\d{1,2}\.\s*\p{L}+\.?$/u.test(title.textContent.trim()))continue;
+  const group=title.closest('.card, section');
+  if(group&&!section.contains(group)&&!group.contains(section)&&!group.querySelector('[data-day]'))oldGroups.add(group);
+ }
  const unique=new Map();
  for(const card of cards){
-  if(!section.contains(card)){
-   const group=card.closest('.card, section');
-   const title=group?.querySelector(':scope > :is(h2,h3,h4)');
-   if(title&&/\d{1,2}\.\s*\p{L}+/u.test(title.textContent))oldGroups.add(title);
-  }
   if(unique.has(card.dataset.plannerEvent)){
    card.remove();
    continue;
@@ -3893,10 +3903,10 @@ function arrangeCalendarWeek(frame,main,today,time){
  const count=pastGroup.querySelector('[data-week-past-count]');
  const label=String(pastIndex);
  if(count.textContent!==label)count.textContent=label;
- for(const title of oldGroups){
-  const group=title.closest('.card, section');
-  title.hidden=true;
-  if(group&&!group.contains(section)&&!group.querySelector('button, input, select, details, [data-day], a[href]'))group.hidden=true;
+ for(const group of oldGroups){
+  if(group!==weekGrid&&!group.contains(section)&&!group.querySelector('button, input, select, details, [data-day], a[href]')){
+   group.dataset.weekEmptied='';
+  }
  }
 }
 
