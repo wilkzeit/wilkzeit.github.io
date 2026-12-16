@@ -576,7 +576,7 @@ body:has(main .hero) header [data-wilkzeit-home-brand] .brand-paws{position:abso
 body:has(main .hero) header [data-wilkzeit-home-wordmark]{isolation:isolate}
 body:has(main .hero) header [data-wilkzeit-home-wordmark] > .brand-paws{
  position:absolute;z-index:-1;pointer-events:none;width:1.28em;height:.85em;
- inset:68% auto auto -.95em;transform:translateY(-50%);transform-origin:center
+ inset:68% auto auto -1.40em;transform:translateY(-50%);transform-origin:center
 }
 body:has(main .hero) header [data-wilkzeit-home-wordmark] > .brand-paws .brand-paw:first-child{display:block;inset:.2em auto auto 0;transform:rotate(-12deg) scale(1.13);transform-origin:top left}
 body:has(main .hero) header [data-wilkzeit-home-wordmark] > .brand-paws .brand-paw:nth-child(2){display:block;inset:0 auto auto .68em;transform:rotate(5deg) scale(1.13);transform-origin:top left}
@@ -1025,6 +1025,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ 'Die Pfoten am Schriftzug sind weiter links und haben Abstand zum W.',
  'Die Pfoten am Wilkzeit-Schriftzug sind in Größe und Abstand auf die Wortmarke abgestimmt.',
  'Aktive Benutzer findest du im Patrick-Profil. Der alte Zugang im Fußbereich entfällt.',
  'Die Pfoten am Wilkzeit-Schriftzug sind größer und näher am W.',
