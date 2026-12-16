@@ -433,6 +433,7 @@ html[data-theme=dark] .home-event[data-home-event-accent="2"]{background:#223c33
 .home-event-time{opacity:.82;font-size:.86em}
 .home-event-people{display:flex;flex-wrap:wrap;gap:3px}
 .home-event-people>span{display:inline-flex;align-items:center;gap:4px;padding:2px 6px;border-radius:20px;background:#fff;color:#241b2f;font-size:clamp(9px,2.8vw,13px)}
+[data-chat-web-link]{color:inherit;text-decoration:underline;overflow-wrap:anywhere}
 footer[data-family-footer]{margin-block-start:12px;padding-block-start:8px}
 html[data-theme=dark] .home-event-people>span{background:#272030;color:var(--ink)}
 .home-event-people img{width:17px;height:17px;border-radius:50%;object-fit:cover}
@@ -1034,6 +1035,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ 'Weblinks im Familienchat lassen sich antippen und öffnen.',
  '„Enter“ und „Als Gast eintreten“ spielen die Bausteinanimation im selben Tempo ab.',
  'Auf der Einstiegsseite steht Wilkzeit im Bogen über den Bausteinen. Die beiden Einstiegsschaltflächen stehen darunter.',
  'Alle Reiter zeigen den mittigen Wilkzeit-Schriftzug mit den Pfoten wie auf der Startseite.',
@@ -1307,6 +1309,51 @@ async function deleteCalendarEntry(select,button,status){
   button.disabled=!select.value;
  }
 }
+function chatWebLink(value){
+ try{
+  const url=new URL(/^www\./i.test(value)?'https://'+value:value);
+  if((url.protocol==='https:'||url.protocol==='http:')&&!url.username&&!url.password)return url.href;
+ }catch{}
+}
+function installChatLinks(frame,rows){
+ const target=/; wv\)/i.test(navigator.userAgent)?'_top':'_blank';
+ for(const row of rows){
+  const walker=frame.createTreeWalker(row,NodeFilter.SHOW_TEXT,{
+   acceptNode(node){
+    return node.parentElement.closest('a,button,form,code,pre,.chat-message-head')
+     ?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT;
+   }
+  });
+  const nodes=[];
+  while(walker.nextNode())nodes.push(walker.currentNode);
+  for(const node of nodes){
+   const content=node.data;
+   const links=frame.createDocumentFragment();
+   let offset=0;
+   for(const match of content.matchAll(/\b(?:https?:\/\/|www\.)[^\s<>"'\u2018-\u201f]+/gi)){
+    let label=match[0].replace(/[.,!?;:]+$/,'');
+    if(label.endsWith(')')&&label.split(')').length>label.split('(').length)label=label.slice(0,-1);
+    const href=chatWebLink(label);
+    if(!href)continue;
+    links.append(content.slice(offset,match.index));
+    const anchor=frame.createElement('a');
+    anchor.textContent=label;
+    anchor.href=href;
+    links.append(anchor);
+    offset=match.index+label.length;
+   }
+   if(!offset)continue;
+   links.append(content.slice(offset));
+   node.replaceWith(links);
+  }
+  for(const anchor of row.querySelectorAll('a[href]:not([data-chat-web-link])')){
+   if(!chatWebLink(anchor.getAttribute('href')))continue;
+   anchor.target=target;
+   anchor.relList.add('noopener','noreferrer');
+   anchor.dataset.chatWebLink='';
+  }
+ }
+}
 let chatScrollTop=0,chatFollowsLatest=true;
 const chatScrollBound=new WeakSet();
 function installChatScrolling(frame){
@@ -1314,6 +1361,7 @@ function installChatScrolling(frame){
  const card=form?.closest('.card');
  if(!card)return;
  const rows=[...new Set(Array.from(card.querySelectorAll('.chat-message-head'),head=>head.closest('.item')).filter(Boolean))];
+ installChatLinks(frame,rows);
  let scroller=card.querySelector('[data-wilkzeit-chat-scroll]');
  if(!scroller&&rows.length){
   const parent=rows[0].parentElement;
