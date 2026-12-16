@@ -566,6 +566,12 @@ main .upcoming .home-event .home-event-arrow::before{content:'';position:absolut
 [data-wilkzeit-signout-confirm]{max-width:min(360px,calc(100vw - 32px));border:1px solid var(--line,#d9cfdf);border-radius:18px;padding:18px;background:var(--card,#faf4ff);color:var(--ink,#30234c)}
 [data-wilkzeit-signout-confirm] h2{margin:0 0 8px}
 [data-wilkzeit-signout-confirm] form{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+
+body:has(main .hero) header [data-wilkzeit-home-brand]{position:relative;display:grid;place-items:center;min-height:clamp(57px,15.9vw,87px);width:100%;margin-inline:auto}
+body:has(main .hero) header [data-wilkzeit-home-wordmark]{position:relative;justify-self:center;display:block;width:max-content;max-width:100%;margin:0;font:700 clamp(57px,15.9vw,87px)/1.05 Quicksand,ui-rounded,system-ui,sans-serif!important;letter-spacing:-.03em;text-align:center;white-space:nowrap;scale:none}
+body:has(main .hero) header [data-wilkzeit-home-wordmark] :is(span,strong){font-family:inherit!important;font-size:inherit!important;font-weight:inherit!important;line-height:inherit!important}
+body:has(main .hero) header [data-wilkzeit-home-brand] .brand-paws{position:absolute;inset-inline-start:0;top:50%;transform:translateY(-50%)}
+@media(max-width:420px){body:has(main .hero) header [data-wilkzeit-home-brand] .brand-paws{transform:translateY(-50%) scale(.66);transform-origin:left center}}
 </style>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="./wilkzeit-192.png">
@@ -3165,6 +3171,19 @@ function arrangeShoppingAmountDialog(frame){
   dialog.dataset.shoppingAmountLayout='';
  }
 }
+function attachHomeWordmark(frame){
+ const header=frame.querySelector('header.top')??frame.querySelector('body > header');
+ if(!header||!frame.querySelector('main .hero')||header.querySelector('[data-wilkzeit-home-wordmark]'))return;
+ const matching=[...header.querySelectorAll('h1,h2,div,span,strong,a')]
+  .filter(node=>!node.closest('nav,button,dialog')&&node.textContent.replace(/\s/g,'').toLowerCase()==='wilkzeit');
+ const word=header.querySelector('.brand-word')??
+  matching.find(node=>node.getAttribute('aria-label')==='Wilkzeit')??
+  matching.findLast(node=>node.children.length>0)??matching.at(-1);
+ if(!word)return;
+ const brand=word.closest('.brand')??(word.parentElement!==header?word.parentElement:header);
+ word.setAttribute('data-wilkzeit-home-wordmark','');
+ brand.setAttribute('data-wilkzeit-home-brand','');
+}
 function drawOnlineRings(){
  syncProfilePush();
  for(const row of document.querySelectorAll('#family-list [data-member-name]')){
@@ -3172,6 +3191,7 @@ function drawOnlineRings(){
  }
  const frame=familyApp.contentDocument;
  if(!frame)return;
+ attachHomeWordmark(frame);
  rememberFamilyTab(frame);
  installFamilyProfilesShortcut(frame);
  drawHomeProfilePhotos(frame);
