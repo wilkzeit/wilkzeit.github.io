@@ -600,7 +600,7 @@ main[data-shopping-screen] [data-shopping-filter-native]{display:none!important}
 [data-shopping-store-dialog] form>div{display:flex;gap:8px}
 
 
-main[data-shopping-screen] .list-group:has([data-shopping-article-card]){
+main[data-shopping-screen] [data-shopping-store-block]{
  padding:26px 20px 27px;
  margin:0 0 24px;
  border:0;
@@ -636,7 +636,7 @@ main[data-shopping-screen] [data-shopping-article-card] [data-shopping-item-menu
 main[data-shopping-screen] [data-shopping-article-card] [data-shopping-item-menu]>summary::-webkit-details-marker{display:none}
 [data-shopping-article-actions]{position:absolute;inset:calc(100% + 5px) 0 auto auto;z-index:8;min-width:128px;border:1px solid var(--control-border,#ddcdeb);border-radius:12px;background:var(--card,#fff);padding:4px;box-shadow:0 8px 18px #3a245832}
 [data-shopping-article-actions]>button{display:block;width:100%;margin:0;text-align:start}
-html[data-theme=dark] main[data-shopping-screen] .list-group:has([data-shopping-article-card]){background:var(--surface,#302339)}
+html[data-theme=dark] main[data-shopping-screen] [data-shopping-store-block]{background:var(--surface,#302339)}
 html[data-theme=dark] main[data-shopping-screen] .list-group [data-shopping-article-card]{border-color:var(--control-border,#5c486d);background:var(--card,#332840)}
 html[data-theme=dark] main[data-shopping-screen] :is([data-shopping-store-caption]>strong,[data-shopping-article-copy]){color:var(--ink,#f4eafa)}
 html[data-theme=dark] main[data-shopping-screen] [data-shopping-article-copy] [data-shopping-article-quantity]{color:var(--muted,#d1bddf)}
@@ -655,7 +655,12 @@ main[data-shopping-screen] .list-group [data-shopping-article-card] > [data-shop
 main[data-shopping-screen] .list-group [data-shopping-article-card] > [data-shopping-item-menu][open]{z-index:12}
 main[data-shopping-screen] .list-group [data-shopping-article-card] :is(label,[data-shopping-article-copy]){margin-block:0}
 main[data-shopping-screen] .list-group [data-shopping-article-card] > :is(div,span):empty{display:none}
-main[data-shopping-screen] .list-group:has([data-shopping-article-card]){padding-block:8px;margin-block-end:16px}
+main[data-shopping-screen] [data-shopping-store-block]{padding-block:8px;margin-block-end:16px}
+main[data-shopping-screen] [data-shopping-store-block]:not(:has(> .list-group:not([data-shopping-group-hidden]))){display:none}
+main[data-shopping-screen] [data-shopping-store-block] > .list-group{margin:0}
+main[data-shopping-screen] [data-shopping-store-block] > .list-group:not([data-shopping-group-hidden]) ~ .list-group:not([data-shopping-group-hidden]){
+ margin-block-start:8px;padding-block-start:8px;border-block-start:1px solid var(--line,#e3d8ee);
+}
 
 main[data-shopping-screen] [data-shopping-quick-actions] > [data-shopping-actions]{position:relative;flex:0 0 auto;margin-inline-start:auto;z-index:11}
 main[data-shopping-screen] [data-shopping-actions]>summary{width:40px}
@@ -1267,6 +1272,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ 'Die Einkaufsliste zeigt einen Block pro Geschäft mit feinen Linien zwischen den Kategorien. Im Artikelmenü steht „Bearbeiten“.',
  'Im Einkauf ist das Wilkzeit-Logo wie auf der Startseite ausgerichtet. Die Artikelblöcke sind kompakter.',
  'Die drei Punkte im Listenmenü bleiben beim Öffnen oben rechts. Die Aktionen klappen darunter auf.',
  'Das Drei-Punkte-Menü steht rechts neben dem Artikeltext. Die Einkaufskarten brauchen dadurch weniger Platz.',
@@ -2697,6 +2703,9 @@ function arrangeShoppingArticle(frame,entry,group){
    trigger.setAttribute('aria-label','Artikelaktionen');
    const choices=frame.createElement('div');
    choices.dataset.shoppingArticleActions='';
+   for(const button of controls){
+    if(/✏|bearbeiten/i.test(button.textContent))button.textContent='Bearbeiten';
+   }
    choices.append(...controls);
    menu.append(trigger,choices);
    row.append(menu);
@@ -2812,8 +2821,20 @@ function arrangeShoppingScreen(frame){
  const counts=new Map();
  for(const entry of entries)if(!entry.checked)counts.set(entry.store,(counts.get(entry.store)??0)+1);
  const shownStores=new Set();
+ const storeBlocks=new Map();
  for(const [group,items] of groups){
   const {store,category}=items[0];
+  let block=storeBlocks.get(store);
+  if(!block){
+   block=group.parentElement;
+   if(!block.hasAttribute('data-shopping-store-block')){
+    block=frame.createElement('div');
+    block.dataset.shoppingStoreBlock='';
+    group.before(block);
+   }
+   storeBlocks.set(store,block);
+  }
+  if(group.parentElement!==block)block.append(group);
   const visible=(!activeStore||activeStore===store)&&items.some(item=>!item.checked);
   group.toggleAttribute('data-shopping-group-hidden',!visible);
   let header=group.querySelector('[data-shopping-store-caption]');
