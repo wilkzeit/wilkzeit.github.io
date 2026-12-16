@@ -1272,6 +1272,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ 'Der Familienchat nutzt mehr Platz für Nachrichten, zeigt je Profil einen Farbpunkt und hält die Kameravorschau beim Öffnen auf gleicher Größe.',
  'Der Familienchat hat eine neue Ansicht mit farbigen Nachrichtenblasen und beschrifteten Schaltflächen.',
  'Die Einkaufsliste zeigt einen Block pro Geschäft mit feinen Linien zwischen den Kategorien. Im Artikelmenü steht „Bearbeiten“.',
  'Im Einkauf ist das Wilkzeit-Logo wie auf der Startseite ausgerichtet. Die Artikelblöcke sind kompakter.',
@@ -4827,7 +4828,7 @@ body .wilkzeit-family-chat-window>header .wilkzeit-chat-close{
  width:clamp(39px,10.6vw,52px);height:clamp(39px,10.6vw,52px);
  border:1px solid var(--chat-line);background:var(--chat-button);color:var(--chat-action);border-radius:12px;
 }
-body .wilkzeit-family-chat-window>main{width:min(100%,810px)}
+body .wilkzeit-family-chat-window>main{width:min(100%,810px);padding:0}
 .wilkzeit-family-chat-window [data-chat-participants]{
  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(4px,2vw,12px);
  margin:0 var(--chat-gutter);padding:0 0 clamp(10px,4vw,19px);border-bottom:1px solid var(--chat-line);
@@ -4843,7 +4844,6 @@ html[data-theme=dark] .wilkzeit-family-chat-window :is([data-chat-person=desiree
  padding:6px clamp(4px,2.2vw,12px);border:0;border-radius:20px;background:var(--chat-person-bg);
  color:var(--chat-person-ink);font-weight:750;font-size:clamp(11px,3.3vw,16px);white-space:nowrap;
 }
-.wilkzeit-family-chat-window [data-chat-person]::before{content:'';flex:none;width:.55em;height:.55em;border-radius:50%;background:currentColor}
 .wilkzeit-family-chat-window [data-chat-person] .wilkzeit-online-dot{flex:none;margin-inline-start:auto}
 body .wilkzeit-family-chat-window [data-wilkzeit-chat-scroll]{
  padding:12px var(--chat-gutter);margin:0;border:0;border-radius:0;background:transparent;
@@ -4891,6 +4891,27 @@ body .wilkzeit-family-chat-window form#chat>button[type=submit]{
  color:#fff;background:linear-gradient(125deg,#7043ad,#503389);font-size:clamp(13px,3.5vw,17px);font-weight:800;
 }
 body .wilkzeit-family-chat-window form#chat #family-emoji-picker{order:-2;margin:0}
+body dialog:has(>video[autoplay][playsinline]+p[role=status]){
+ --chat-camera-height:min(58dvh,calc(100dvh - 110px));
+ width:min(90vw,540px);box-sizing:border-box;position:fixed;
+}
+body dialog:has(>video[autoplay][playsinline]+p[role=status])>video{
+ width:100%;height:var(--chat-camera-height);max-height:none!important;
+ border-radius:12px;margin:0 0 12px;
+}
+body dialog:has(>video[autoplay][playsinline]+p[role=status]:not(:empty)){
+ background:var(--card,#faf4ff);
+}
+body dialog>video[autoplay][playsinline]:has(+p[role=status]:not(:empty)){
+ visibility:hidden;
+}
+body dialog>video[autoplay][playsinline]+p[role=status]{
+ position:absolute;inset:16px 16px auto;display:grid;place-items:center;
+ box-sizing:border-box;height:var(--chat-camera-height);margin:0;padding:16px;
+ border-radius:12px;background:var(--control,#f0e8fa);color:var(--ink,#30234c);
+ text-align:center;pointer-events:none;
+}
+body dialog>video[autoplay][playsinline]+p[role=status]:empty{display:none}
 `;
  frame.head.append(style);
  profileObserver=new MutationObserver(drawOnlineRings);
