@@ -592,6 +592,18 @@ main[data-shopping-screen] [data-shopping-quick-actions] > details > summary::-w
 body:has(main[data-shopping-screen]) header [data-wilkzeit-brand]{place-items:center start;padding-inline-start:clamp(67px,18vw,102px)}
 body:has(main[data-shopping-screen]) header [data-wilkzeit-wordmark]{justify-self:start;font-size:clamp(39px,10vw,62px)!important}
 body:has(main[data-shopping-screen]) header [data-wilkzeit-wordmark] > .brand-paws{inset-inline-start:-1.55em}
+
+main[data-shopping-screen] [data-shopping-filter-native]{display:none!important}
+[data-shopping-store-menu]{position:relative;width:100%;margin:0 0 12px}
+[data-shopping-store-menu]>summary{cursor:pointer;position:relative;display:flex;align-items:center;min-height:44px;padding:8px 36px 8px 14px;list-style:none;border:1px solid var(--control-border,#ddcdeb);border-radius:13px;background:var(--card,#fff);color:var(--control-ink,#55358e);font-weight:750}
+[data-shopping-store-menu]>summary::-webkit-details-marker{display:none}
+[data-shopping-store-menu]>summary::after{content:'';position:absolute;inset-inline-end:15px;width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
+[data-shopping-store-menu]>div{position:absolute;inset:calc(100% + 5px) 0 auto;z-index:10;max-height:min(300px,45vh);overflow:auto;padding:5px;border:1px solid var(--control-border,#ddcdeb);border-radius:13px;background:var(--surface,var(--card,#fff));box-shadow:0 9px 24px #31214624}
+[data-shopping-store-menu] button{display:block;width:100%;min-height:40px;margin:0;text-align:start}
+[data-shopping-store-menu] button[aria-pressed=true],[data-shopping-store-add]{background:var(--control,#f1e7fa);color:var(--control-ink,#55358e);font-weight:750}
+[data-shopping-store-dialog]{width:min(420px,calc(100% - 24px))}
+[data-shopping-store-dialog] label{display:grid;gap:6px}
+[data-shopping-store-dialog] form>div{display:flex;gap:8px}
 [data-chat-web-link]{color:inherit;text-decoration:underline;overflow-wrap:anywhere}
 footer[data-family-footer]{margin-block-start:12px;padding-block-start:8px}
 html[data-theme=dark] .home-event-people>span{background:#272030;color:var(--ink)}
@@ -1194,6 +1206,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ 'Das Geschäftsmenü der Einkaufsliste enthält „Geschäft+“. Die Eingabehilfen heißen „Kategorien“ und „Details+“.',
  'Der obere Bereich der Einkaufsliste ist kompakter. Der Geschäftsfilter füllt die ganze Breite, mit dem Pfeil rechts.',
  'Die Einkaufsliste übernimmt die kompakte Gestaltung der Vorlage mit weißen Artikelkarten und einer einheitlichen Anordnung der Bedienelemente.',
  'Die neue Einkaufsliste wird auch mit der vorhandenen Schaltfläche zum Hinzufügen angezeigt.',
@@ -2252,8 +2265,8 @@ function installShoppingCategoryPicker(frame){
   button.setAttribute('aria-pressed',String(option.selected));
   button.addEventListener('click',()=>{
    select.value=option.value;
-   summary.textContent=option.textContent;
-   summary.setAttribute('aria-label','Kategorie: '+summary.textContent);
+   summary.textContent=option.textContent==='Sonstiges'?'Kategorien':option.textContent;
+   summary.setAttribute('aria-label','Kategorie: '+option.textContent);
    for(const choice of choices.children)choice.setAttribute('aria-pressed',String(choice===button));
    summary.focus({preventScroll:true});
    picker.open=false;
@@ -2277,6 +2290,7 @@ function installShoppingLayout(frame){
   !select.hidden&&select!==unit&&[...select.options].some(option=>option.textContent.trim()==='Lidl'));
  const submit=[...form.querySelectorAll('button,input[type=submit]')].find(button=>button.type==='submit'&&/hinzufügen/i.test(button.textContent.trim()||button.value));
  if(!form.hasAttribute('data-shopping-layout')&&title&&amount&&unit&&category&&store&&submit){
+  addShoppingStoreOptions(store,shoppingExtraStores());
   const fieldNode=control=>control.closest('label')??control;
   const primary=frame.createElement('div');
   primary.dataset.shoppingPrimary='';
@@ -2465,6 +2479,103 @@ function scheduleShoppingScreen(frame){
   if(frame===familyApp.contentDocument)arrangeShoppingScreen(frame);
  });
 }
+function shoppingStoreInput(form){
+ return [...form.querySelectorAll('select')].find(select=>[...select.options].some(option=>option.textContent.trim()==='Lidl'));
+}
+function shoppingExtraStores(){
+ return readWilkzeitDeviceData('shoppingStores').filter(name=>typeof name==='string'&&name.trim());
+}
+window.wilkzeitCustomStores=shoppingExtraStores;
+function addShoppingStoreOptions(select,names){
+ if(!select)return;
+ const existing=new Set([...select.options].map(option=>option.textContent.trim().toLocaleLowerCase('de')));
+ for(const name of names){
+  if(existing.has(name.toLocaleLowerCase('de')))continue;
+  select.add(new select.ownerDocument.defaultView.Option(name,name));
+ }
+}
+function installShoppingStoreMenu(frame,form,state){
+ const {filter}=state;
+ const extra=shoppingExtraStores();
+ addShoppingStoreOptions(shoppingStoreInput(form),extra);
+ addShoppingStoreOptions(filter,extra);
+ let menu=state.storeMenu;
+ if(!menu){
+  menu=frame.createElement('details');
+  menu.dataset.shoppingStoreMenu='';
+  menu.innerHTML='<summary></summary><div></div>';
+  const anchor=filter.closest('[data-shopping-filter-label]')??filter;
+  anchor.before(menu);
+  anchor.setAttribute('data-shopping-filter-native','');
+  state.storeMenu=menu;
+ }
+ const list=menu.querySelector('div');
+ const summary=menu.querySelector('summary');
+ const current=filter.selectedOptions[0]?.textContent.trim()||'Alle Geschäfte';
+ if(summary.textContent!==current)summary.textContent=current;
+ const options=[...filter.options].map(option=>[option.value,option.textContent.trim()]);
+ const key=JSON.stringify([options,filter.value]);
+ if(state.menuKey===key)return;
+ state.menuKey=key;
+ function button(label,action){
+  const control=frame.createElement('button');
+  control.type='button';
+  control.textContent=label;
+  control.onclick=action;
+  return control;
+ }
+ const add=button('Geschäft+',()=>{
+  menu.open=false;
+  const dialog=frame.createElement('dialog');
+  dialog.dataset.shoppingStoreDialog='';
+  dialog.setAttribute('aria-label','Geschäft hinzufügen');
+  dialog.innerHTML='<form><h2>Geschäft hinzufügen</h2><label>Name des Geschäfts<input name="shopName" maxlength="60" required autocomplete="off"></label><p role="status"></p><div><button type="submit">Hinzufügen</button><button type="button" class="secondary">Schließen</button></div></form>';
+  const shopForm=dialog.querySelector('form');
+  const field=shopForm.elements.namedItem('shopName');
+  const status=dialog.querySelector('[role=status]');
+  dialog.querySelector('[type=button]').onclick=()=>dialog.close();
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  shopForm.onsubmit=event=>{
+   event.preventDefault();
+   const name=field.value.trim();
+   if(!name||/[·•]/.test(name)){
+    status.textContent='Gib einen Geschäftsnamen ohne Trennpunkt ein.';
+    return;
+   }
+   const all=[...options.map(([,label])=>label),...[...shoppingStoreInput(form)?.options??[]].map(option=>option.textContent.trim()),...shoppingExtraStores()];
+   if(all.some(label=>label.toLocaleLowerCase('de')===name.toLocaleLowerCase('de'))){
+    status.textContent='Dieses Geschäft ist bereits vorhanden.';
+    return;
+   }
+   try{
+    saveWilkzeitDeviceData('shoppingStores',[...shoppingExtraStores(),name]);
+    const store=shoppingStoreInput(form);
+    addShoppingStoreOptions(store,[name]);
+    if(store)store.value=name;
+    dialog.close();
+    arrangeShoppingScreen(frame);
+   }catch{
+    status.textContent='Das Geschäft konnte nicht gespeichert werden.';
+   }
+  };
+  frame.body.append(dialog);
+  dialog.showModal();
+  field.focus();
+ });
+ add.dataset.shoppingStoreAdd='';
+ const choices=options.map(([value,label])=>{
+  const option=button(label,()=>{
+   menu.open=false;
+   filter.value=value;
+   filter.dispatchEvent(new frame.defaultView.Event('change',{bubbles:true}));
+   if(form.isConnected)arrangeShoppingScreen(frame);
+  });
+  option.setAttribute('aria-pressed',String(filter.value===value));
+  return option;
+ });
+ list.replaceChildren(add,...choices);
+}
+
 function arrangeShoppingScreen(frame){
  const form=frame.querySelector('main form#shopping[data-shopping-layout]');
  const main=frame.querySelector('main');
@@ -2502,7 +2613,7 @@ function arrangeShoppingScreen(frame){
   const toggle=frame.createElement('button');
   toggle.type='button';
   toggle.className='secondary';
-  toggle.textContent='Details ⌄';
+  toggle.textContent='Details+';
   toggle.setAttribute('aria-expanded','false');
   fields.hidden=true;
   toggle.onclick=()=>{
@@ -2546,8 +2657,10 @@ function arrangeShoppingScreen(frame){
   }
  }
  const entries=readInStoreItems(frame);
- const stores=[...new Set(entries.map(entry=>entry.store))];
+ const stores=[...new Set([...entries.map(entry=>entry.store),...shoppingExtraStores()])];
  const {filter,completed}=state;
+ const pickerLabel=form.querySelector('[data-shopping-category-picker] > summary');
+ if(pickerLabel?.textContent.trim()==='Sonstiges')pickerLabel.textContent='Kategorien';
  const prior=shoppingStoreSelection.get(frame)??filter.value;
  const storeKey=JSON.stringify(stores);
  if(!state.nativeFilter&&state.storeKey!==storeKey){
@@ -2555,6 +2668,7 @@ function arrangeShoppingScreen(frame){
   filter.replaceChildren(new frame.defaultView.Option('Alle Geschäfte',''),...stores.map(store=>new frame.defaultView.Option(store,store)));
   filter.value=stores.includes(prior)?prior:'';
  }
+ installShoppingStoreMenu(frame,form,state);
  const activeStore=state.nativeFilter
   ?(filter.selectedOptions[0]?.textContent.trim()==='Alle Geschäfte'?'':filter.selectedOptions[0]?.textContent.trim())
   :filter.value;
@@ -4753,6 +4867,7 @@ async function openFamilySession(token,deadline,expiresAt,keep=null){
    .replace("function mealPlan(){","function mealDayActions(day){\n const state=cookedMeals.get(mealWeek)?.[day];\n const targets=Array.from({length:7},(_,i)=>i===day?'':`<option value=\"${i}\">${wilkzeitMealWeekday(i)}</option>`).join('');\n return `<div class=\"row meal-day-actions\"><label>Tauschen mit <select data-swap-meal=\"${day}\" aria-label=\"${wilkzeitMealWeekday(day)} tauschen mit\"><option value=\"\">Tag wählen</option>${targets}</select></label><label><input type=\"checkbox\" data-cooked-meal=\"${day}\" ${state===true?'checked':''}> Gekocht</label><label><input type=\"checkbox\" data-skipped-meal=\"${day}\" ${state==='skipped'?'checked':''}> Ausgefallen</label></div>`;\n}\nfunction saveCookedMeals(flags){\n if(flags.some(Boolean))cookedMeals.set(mealWeek,flags);\n else cookedMeals.delete(mealWeek);\n}\ndocument.addEventListener('change',event=>{\n const field=event.target;\n if(!field.matches('[data-swap-meal],[data-cooked-meal],[data-skipped-meal]'))return;\n const day=Number(field.dataset.swapMeal??field.dataset.cookedMeal??field.dataset.skippedMeal);\n const flags=Array.from({length:7},(_,i)=>cookedMeals.get(mealWeek)?.[i]??false);\n if(!field.hasAttribute('data-swap-meal')){\n  const skipped=field.hasAttribute('data-skipped-meal');\n  flags[day]=field.checked?(skipped?'skipped':true):false;\n  saveCookedMeals(flags);\n  const card=field.closest('.item');\n  if(field.checked)card.querySelector(skipped?'[data-cooked-meal]':'[data-skipped-meal]').checked=false;\n  card.toggleAttribute('data-meal-cooked',flags[day]===true);\n  card.toggleAttribute('data-meal-skipped',flags[day]==='skipped');\n }else{\n  if(field.value==='')return;\n  const target=Number(field.value);\n  if(!Number.isInteger(target)||target<0||target>6||target===day)return;\n  const plan=weeklyMeals().slice();\n  const confirmed=confirmedMeals.get(mealWeek)===plan.join(',');\n  const portions=plan.map((_,i)=>getMealPortions(i));\n  for(const list of [plan,portions,flags]){\n   [list[day],list[target]]=[list[target],list[day]];\n  }\n  mealOverrides.set(mealWeek,plan);\n  portionsByWeek.set(mealWeek,portions);\n  saveCookedMeals(flags);\n  if(confirmed)confirmedMeals.set(mealWeek,plan.join(','));\n }\n saveMeals();\n if(field.hasAttribute('data-swap-meal')){\n  render();\n  main.querySelector(`[data-swap-meal=\"${day}\"]`)?.focus({preventScroll:true});\n }\n});\nfunction mealPlan(){")
    .replace("const schedule=plan.map((meal,day)=>`<div class=\"item\">","const schedule=plan.map((meal,day)=>`<div class=\"item\" ${cookedMeals.get(mealWeek)?.[day]===true?'data-meal-cooked':cookedMeals.get(mealWeek)?.[day]==='skipped'?'data-meal-skipped':''}>")
    .replace("${ratingOptions(meal)}</select></label></div>`","${ratingOptions(meal)}</select></label>${mealDayActions(day)}</div>`")
+   .replace(/((?:const|let)\s+(?:shoppingStores|shops|stores)\s*=\s*\[[^\]\n]*['"]Lidl['"][^\]\n]*)(\])/, "$1,...(parent.wilkzeitCustomStores?.()??[])]")
    .replace(/(const shoppingCategories\s*=\s*\[[^\]\n]*)(\])/, "$1,'Weihnachten & Silvester'$2")
    .replace("const categories=[...shoppingCategories,...customShoppingCategories(),'Sonstiges'];", "const categories=[...new Set([...shoppingCategories,...customShoppingCategories(),'Sonstiges'])];")
    .replace('<select name="unit"><option>Stück</option><option>g</option>', '<select name="unit"><option>Stück</option><option>6er</option><option>g</option>')
