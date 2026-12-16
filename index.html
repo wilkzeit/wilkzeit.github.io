@@ -566,9 +566,6 @@ main[data-shopping-screen]{padding-inline:clamp(16px,4.7vw,24px)}
 [data-shopping-screen] [data-shopping-completed]>summary{list-style:none}
 [data-shopping-screen] [data-shopping-completed]>summary::after{content:'⌄';float:inline-end}
 [data-shopping-screen] [data-shopping-completed][open]>summary::after{content:'⌃'}
-body:has(main[data-shopping-screen]) header.top [data-wilkzeit-brand]{place-items:center start;padding-inline-start:clamp(72px,19vw,108px)}
-body:has(main[data-shopping-screen]) header.top [data-wilkzeit-wordmark]{justify-self:start;font-size:clamp(40px,10vw,62px)!important}
-body:has(main[data-shopping-screen]) header.top [data-wilkzeit-wordmark] > .brand-paws{inset-inline-start:-1.55em}
 
 main[data-shopping-screen]{padding-inline:clamp(16px,4.7vw,24px)}
 main[data-shopping-screen] [data-shopping-form-card]{row-gap:0}
@@ -589,9 +586,6 @@ main[data-shopping-screen] [data-shopping-quick-actions] > button,
 main[data-shopping-screen] [data-shopping-quick-actions] > details > summary{display:flex;align-items:center;justify-content:center;min-height:38px;margin:0;padding:7px 11px;background:var(--control,#f7effa);border:1px solid var(--control-border,#ddcdeb);border-radius:11px;color:var(--control-ink,#55358e);white-space:nowrap;font-weight:750;list-style:none}
 main[data-shopping-screen] [data-shopping-quick-actions] > details > summary::marker{content:''}
 main[data-shopping-screen] [data-shopping-quick-actions] > details > summary::-webkit-details-marker{display:none}
-body:has(main[data-shopping-screen]) header [data-wilkzeit-brand]{place-items:center start;padding-inline-start:clamp(67px,18vw,102px)}
-body:has(main[data-shopping-screen]) header [data-wilkzeit-wordmark]{justify-self:start;font-size:clamp(39px,10vw,62px)!important}
-body:has(main[data-shopping-screen]) header [data-wilkzeit-wordmark] > .brand-paws{inset-inline-start:-1.55em}
 
 main[data-shopping-screen] [data-shopping-filter-native]{display:none!important}
 [data-shopping-store-menu]{position:relative;width:100%;margin:0 0 12px}
@@ -614,10 +608,10 @@ main[data-shopping-screen] .list-group:has([data-shopping-article-card]){
  box-shadow:none;
  background:linear-gradient(145deg,#f1e7f8 0%,#f7eef7 60%,#e4f4ef 100%);
 }
-main[data-shopping-screen] .list-group [data-shopping-store-caption]{align-items:center;margin:0 0 8px;min-height:36px}
+main[data-shopping-screen] .list-group [data-shopping-store-caption]{align-items:center;margin:0 0 3px;min-height:26px}
 main[data-shopping-screen] .list-group [data-shopping-store-caption]>strong{font:800 clamp(23px,6.1vw,27px)/1.1 system-ui,sans-serif;letter-spacing:-.02em;color:#241c34}
-main[data-shopping-screen] .list-group [data-shopping-store-caption]>span{background:#f1e8fa;color:#57378d;padding:7px 9px;border-radius:20px;font:750 13px/1.2 system-ui,sans-serif;white-space:nowrap}
-main[data-shopping-screen] .list-group [data-shopping-category-caption]{display:block;margin:0 0 10px;color:#57378d;letter-spacing:.07em;font:750 12px/1.3 system-ui,sans-serif;letter-spacing:.07em}
+main[data-shopping-screen] .list-group [data-shopping-store-caption]>span{background:#f1e8fa;color:#57378d;padding:4px 9px;border-radius:20px;font:750 13px/1.2 system-ui,sans-serif;white-space:nowrap}
+main[data-shopping-screen] .list-group [data-shopping-category-caption]{display:block;margin:0 0 3px;color:#57378d;letter-spacing:.07em;font:750 12px/1.3 system-ui,sans-serif;letter-spacing:.07em}
 main[data-shopping-screen] .list-group [data-shopping-article-card]{
  display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center;gap:10px;
  min-height:89px;box-sizing:border-box;padding:12px 10px 12px 16px;margin:0 0 12px;
@@ -651,7 +645,7 @@ html[data-theme=dark] main[data-shopping-screen] [data-shopping-article-label] i
 
 main[data-shopping-screen] .list-group [data-shopping-article-card]{
  position:relative;display:grid!important;grid-template-columns:minmax(0,1fr)!important;
- min-height:72px;padding:8px 12px;gap:0;
+ min-height:54px;padding:5px 12px;gap:0;
 }
 main[data-shopping-screen] .list-group [data-shopping-article-card]:has(> [data-shopping-item-menu]){padding-inline-end:62px}
 main[data-shopping-screen] .list-group [data-shopping-article-card] > [data-shopping-item-menu]{
@@ -661,7 +655,7 @@ main[data-shopping-screen] .list-group [data-shopping-article-card] > [data-shop
 main[data-shopping-screen] .list-group [data-shopping-article-card] > [data-shopping-item-menu][open]{z-index:12}
 main[data-shopping-screen] .list-group [data-shopping-article-card] :is(label,[data-shopping-article-copy]){margin-block:0}
 main[data-shopping-screen] .list-group [data-shopping-article-card] > :is(div,span):empty{display:none}
-main[data-shopping-screen] .list-group:has([data-shopping-article-card]){padding-block:17px;margin-block-end:16px}
+main[data-shopping-screen] .list-group:has([data-shopping-article-card]){padding-block:8px;margin-block-end:16px}
 
 main[data-shopping-screen] [data-shopping-quick-actions] > [data-shopping-actions]{position:relative;flex:0 0 auto;margin-inline-start:auto;z-index:11}
 main[data-shopping-screen] [data-shopping-actions]>summary{width:40px}
@@ -1273,6 +1267,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ 'Im Einkauf ist das Wilkzeit-Logo wie auf der Startseite ausgerichtet. Die Artikelblöcke sind kompakter.',
  'Die drei Punkte im Listenmenü bleiben beim Öffnen oben rechts. Die Aktionen klappen darunter auf.',
  'Das Drei-Punkte-Menü steht rechts neben dem Artikeltext. Die Einkaufskarten brauchen dadurch weniger Platz.',
  'Die Artikelkarten übernehmen den Pastellrahmen, die Schrift und die Maße der Vorlage.',
