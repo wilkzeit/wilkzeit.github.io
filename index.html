@@ -41,7 +41,6 @@ button:focus-visible,input:focus-visible{outline:3px solid #a66ee6;outline-offse
 .spark:first-of-type{left:19%;top:14%}
 .spark:nth-of-type(2){right:18%;top:22%;color:#bd654795}
 .falling .block{animation:tumble var(--duration) cubic-bezier(.45,.03,.8,.57) var(--delay) both}
-.falling.fast-entry .block{animation-duration:calc(var(--duration) * .4);animation-delay:calc(var(--delay) * .4)}
 .falling .spark{opacity:0;transition:opacity .25s}
 @keyframes tumble{0%{transform:rotate(var(--tilt));opacity:1}24%{transform:translate(calc(var(--dx)*.12cqw),-2cqw) rotate(calc(var(--tilt) + var(--spin)*.14))}79%{opacity:1}100%{transform:translate(calc(var(--dx)*1cqw),calc(var(--drop)*1cqw)) rotate(var(--spin));opacity:0}}
 dialog{width:min(440px,calc(100% - 32px));max-height:calc(100svh - 32px);overflow:auto;border:1px solid var(--line);border-radius:24px;padding:24px;background:linear-gradient(145deg,#fffaff,#f5eafa 72%,#e9f7f2);color:var(--ink);box-shadow:0 25px 80px #49377055}
@@ -834,7 +833,6 @@ function leaveEntry(asGuest){
  guestEnter.disabled=true;
  enter.textContent='Moment …';
  intro.classList.add('falling');
- intro.classList.toggle('fast-entry',!asGuest);
  setTimeout(()=>{
   pauseMusic();
   if(asGuest){
@@ -846,7 +844,7 @@ function leaveEntry(asGuest){
   }
   login.showModal();
   document.querySelector('[name=email]').focus();
- },motion.matches?0:asGuest?1250:500);
+ },motion.matches?0:1250);
 }
 enter.addEventListener('click',()=>leaveEntry(false));
 guestEnter.addEventListener('click',()=>leaveEntry(true));
@@ -855,7 +853,7 @@ function restoreEntry(){
  intro.hidden=false;
  guestView.hidden=true;
  guestEnter.disabled=false;
- intro.classList.remove('falling','fast-entry');
+ intro.classList.remove('falling');
  enter.disabled=false;
  enter.textContent='Enter';
  document.querySelector('#login-form').reset();
@@ -1036,6 +1034,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ '„Enter“ und „Als Gast eintreten“ spielen die Bausteinanimation im selben Tempo ab.',
  'Auf der Einstiegsseite steht Wilkzeit im Bogen über den Bausteinen. Die beiden Einstiegsschaltflächen stehen darunter.',
  'Alle Reiter zeigen den mittigen Wilkzeit-Schriftzug mit den Pfoten wie auf der Startseite.',
  'Stehen am nächsten Termintag mindestens vier Termine an, zeigt die Startseite alle Termine dieses Tages.',
