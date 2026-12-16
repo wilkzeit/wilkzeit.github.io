@@ -471,6 +471,8 @@ main[data-calendar-month-view]:has([data-calendar-day-overview]) [data-planner-e
 [data-calendar-day-overview] p{margin:5px 0 12px}
 [data-calendar-day-item]{position:relative;display:grid;gap:4px;text-align:start;padding:12px 34px 12px 12px;width:100%;margin-bottom:8px;color:var(--ink,#291e38);background:var(--calendar-tint);border-radius:13px}
 [data-calendar-day-item]::after{content:'›';position:absolute;inset-inline-end:13px;top:50%;translate:0 -50%;font-size:23px;color:var(--calendar-accent)}
+[data-calendar-ordered-week] [data-week-upcoming],[data-calendar-ordered-week] [data-week-past-list]{display:grid;gap:8px}
+[data-calendar-ordered-week] [data-week-past]{margin-top:16px}
 [data-calendar-event-open]{min-height:44px;min-width:44px;padding:0;font-size:24px}
 main[data-calendar-modern] [data-calendar-entry-layout]{display:none}
 main[data-calendar-modern] [data-calendar-menu]{display:none;padding:14px;margin:0}
@@ -1108,6 +1110,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ 'Die Wochenansicht zeigt kommende Termine chronologisch und abgelaufene darunter. Terminkacheln kennzeichnen Heute und Morgen.',
  'Der Kalender hat eine kompakte Monatsansicht, eine Tagesübersicht, ein gruppiertes Menü und ein Terminformular mit Symbolauswahl und Foto-Import.',
  'Kalender und To-Do haben ein gemeinsames Symbol für Familie.',
  'Kalender und To-Do haben eine Auswahl an Symbolen für Freizeit, Termine und Haushalt. Die Zuordnung wird gemeinsam gespeichert.',
@@ -3772,6 +3775,88 @@ function openCalendarDetails(frame,main,id){
  };
  panel.append(edit,remove);
 }
+const wilkzeitLocalClock=new Intl.DateTimeFormat('sv-SE',{
+ timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'
+});
+function wilkzeitCalendarNow(){
+ const {year,month,day,hour,minute}=Object.fromEntries(wilkzeitLocalClock.formatToParts(new Date()).map(({type,value})=>[type,value]));
+ return {today:year+'-'+month+'-'+day,time:hour+':'+minute};
+}
+window.wilkzeitCalendarToday=()=>wilkzeitCalendarNow().today;
+function wilkzeitCalendarDayWord(day,today){
+ if(!day)return '';
+ if(day===today)return 'Heute';
+ const next=new Date(today+'T12:00:00Z');
+ next.setUTCDate(next.getUTCDate()+1);
+ return day===next.toISOString().slice(0,10)?'Morgen':'';
+}
+window.wilkzeitCalendarDayWord=wilkzeitCalendarDayWord;
+function isPastCalendarEntry(entry,today,time){
+ if(entry[8]==='done'||entry[8]==='cancelled')return true;
+ const endDay=entry[9]||entry[3];
+ if(endDay!==today)return endDay<today;
+ const endTime=entry[5]||(endDay===entry[3]?entry[4]:'');
+ return Boolean(endTime&&endTime<=time);
+}
+function refreshCalendarDateWords(frame,today){
+ for(const date of frame.querySelectorAll('.home-event-date[data-event-day]')){
+  const label=date.querySelector('span');
+  const text=wilkzeitCalendarDayWord(date.dataset.eventDay,today)||date.dataset.eventWeekday;
+  if(label&&label.textContent!==text)label.textContent=text;
+ }
+}
+function arrangeCalendarWeek(frame,main,today,time){
+ const oldHeading=[...main.querySelectorAll('h2,h3,h4')].find(element=>element.textContent.trim()==='Weitere Termine dieser Woche');
+ if(!oldHeading||!calendarSnapshot)return;
+ const records=new Map(calendarSnapshot.payload.map(entry=>[String(entry[6]),entry]));
+ const cards=[...main.querySelectorAll('[data-planner-event]')].filter(card=>records.has(card.dataset.plannerEvent));
+ if(!cards.length)return;
+ let section=main.querySelector('[data-calendar-ordered-week]');
+ if(!section){
+  section=frame.createElement('section');
+  section.className='card';
+  section.dataset.calendarOrderedWeek='';
+  section.innerHTML='<h2>Termine dieser Woche</h2><div data-week-upcoming></div><section data-week-past><h3>Abgelaufene Termine</h3><div data-week-past-list></div></section>';
+  (oldHeading.closest('.card, section')??oldHeading).before(section);
+ }
+ const upcoming=section.querySelector('[data-week-upcoming]');
+ const pastGroup=section.querySelector('[data-week-past]');
+ const past=pastGroup.querySelector('[data-week-past-list]');
+ const oldGroups=new Set([oldHeading]);
+ const unique=new Map();
+ for(const card of cards){
+  if(!section.contains(card)){
+   const group=card.closest('.card, section');
+   const title=group?.querySelector(':scope > :is(h2,h3,h4)');
+   if(title&&/\d{1,2}\.\s*\p{L}+/u.test(title.textContent))oldGroups.add(title);
+  }
+  if(unique.has(card.dataset.plannerEvent)){
+   card.remove();
+   continue;
+  }
+  unique.set(card.dataset.plannerEvent,card);
+ }
+ const sorted=[...unique.values()].sort((a,b)=>{
+  const left=records.get(a.dataset.plannerEvent);
+  const right=records.get(b.dataset.plannerEvent);
+  return left[3].localeCompare(right[3])||String(left[4]??'').localeCompare(String(right[4]??''));
+ });
+ let upcomingIndex=0;
+ let pastIndex=0;
+ for(const card of sorted){
+  const expired=isPastCalendarEntry(records.get(card.dataset.plannerEvent),today,time);
+  const list=expired?past:upcoming;
+  const index=expired?pastIndex++:upcomingIndex++;
+  if(list.children[index]!==card)list.insertBefore(card,list.children[index]??null);
+ }
+ pastGroup.hidden=pastIndex===0;
+ for(const title of oldGroups){
+  const group=title.closest('.card, section');
+  title.hidden=true;
+  if(group&&!group.contains(section)&&!group.querySelector('button, input, select, details, [data-day], a[href]'))group.hidden=true;
+ }
+}
+
 function arrangeCalendarScreens(frame){
  const main=frame.querySelector('main');
  const heading=main?.querySelector('h1');
@@ -3857,6 +3942,9 @@ function arrangeCalendarScreens(frame){
   button.onclick=()=>openCalendarDetails(frame,main,card.dataset.plannerEvent);
   card.append(button);
  }
+ const {today,time}=wilkzeitCalendarNow();
+ if(!month)arrangeCalendarWeek(frame,main,today,time);
+ refreshCalendarDateWords(frame,today);
  const selected=frame.defaultView.wilkzeitSelectedCalendarDay?.();
  if(!gridCard||!selected||!calendarSnapshot)return;
  let overview=main.querySelector('[data-calendar-day-overview]');
@@ -3867,11 +3955,12 @@ function arrangeCalendarScreens(frame){
   (main.querySelector('[data-calendar-layers-list]')??gridCard).after(overview);
  }
  const entries=calendarSnapshot.payload.filter(item=>item[3]<=selected&&(item[9]||item[3])>=selected).sort((a,b)=>String(a[4]??'').localeCompare(String(b[4]??'')));
- const key=JSON.stringify([selected,entries]);
+ const key=JSON.stringify([selected,today,entries]);
  if(overview.dataset.overviewKey===key)return;
  overview.dataset.overviewKey=key;
  const date=frame.createElement('h2');
- date.textContent=calendarLabel(selected);
+ const dayWord=wilkzeitCalendarDayWord(selected,today);
+ date.textContent=[dayWord,calendarLabel(selected)].filter(Boolean).join(' · ');
  const intro=frame.createElement('p');
  intro.textContent=entries.length?'Tagesübersicht für das ausgewählte Datum':'Keine Termine an diesem Tag.';
  overview.replaceChildren(date,intro);
@@ -4329,7 +4418,7 @@ async function openFamilySession(token,deadline,expiresAt,keep=null){
   const shoppingDraftGuard="!document.activeElement?.closest('form#shopping')&&!document.querySelector('form#shopping [data-shopping-category-picker][open]')&&!document.querySelector('form#shopping input[name=title]')?.value&&!document.querySelector('form#shopping input[name=amount]')?.value";
   const familyHtml=familySource
    .replace(/<p[^>]*>\s*Was steht bei uns an\?\s*<\/p>/i,'')
-   .replace("function eventRow(event){", "function wilkzeitEventDateCard(day,today){\n const wilkzeitShortDate=new Intl.DateTimeFormat('de-DE',{day:'numeric',month:'short',timeZone:'UTC'});\n const wilkzeitWeekday=new Intl.DateTimeFormat('de-DE',{weekday:'long',timeZone:'UTC'});\n if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(day))return '';\n const date=new Date(day+'T12:00:00Z');\n if(Number.isNaN(date.getTime()))return '';\n let weekday=wilkzeitWeekday.format(date);\n if(today===day)weekday='Heute';\n else if(today&&day===shiftDate(today,1))weekday='Morgen';\n return '<span class=\"home-event-date\"><strong>'+wilkzeitShortDate.format(date)+'</strong><span>'+weekday+'</span></span>';\n}\nfunction wilkzeitEventPeople(names){\n return names.map(person=>'<span data-home-event-person=\"'+escapeHtml(person)+'\">'+escapeHtml(person)+'</span>').join('');\n}\nfunction eventRow(event){\n const html=wilkzeitBaseEventRow(event);\n const date=wilkzeitEventDateCard(event[3]);\n if(!date)return html;\n const color=parent.wilkzeitSeriesColor?.(event[6]);\n const accent=new Date(event[3]+'T12:00:00Z').getUTCDate()%3;\n const style=color?' style=\"--event-color:'+escapeHtml(color)+'\"':'';\n return '<div class=\"home-event event-list-card\" data-planner-event=\"'+escapeHtml(event[6]??'')+'\" data-home-event-accent=\"'+accent+'\"'+style+'>'+date+'<div class=\"home-event-content\">'+html+'</div></div>';\n}\nfunction wilkzeitBaseEventRow(event){")
+   .replace("function eventRow(event){", "function wilkzeitEventDateCard(day,today){\n const wilkzeitShortDate=new Intl.DateTimeFormat('de-DE',{day:'numeric',month:'short',timeZone:'UTC'});\n const wilkzeitWeekday=new Intl.DateTimeFormat('de-DE',{weekday:'long',timeZone:'UTC'});\n if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(day))return '';\n const date=new Date(day+'T12:00:00Z');\n if(Number.isNaN(date.getTime()))return '';\n let weekday=wilkzeitWeekday.format(date);\n const relative=parent.wilkzeitCalendarDayWord?.(day,today??parent.wilkzeitCalendarToday?.());\n\n return '<span class=\"home-event-date\" data-event-day=\"'+day+'\" data-event-weekday=\"'+weekday+'\"><strong>'+wilkzeitShortDate.format(date)+'</strong><span>'+(relative||weekday)+'</span></span>';\n}\nfunction wilkzeitEventPeople(names){\n return names.map(person=>'<span data-home-event-person=\"'+escapeHtml(person)+'\">'+escapeHtml(person)+'</span>').join('');\n}\nfunction eventRow(event){\n const html=wilkzeitBaseEventRow(event);\n const date=wilkzeitEventDateCard(event[3]);\n if(!date)return html;\n const color=parent.wilkzeitSeriesColor?.(event[6]);\n const accent=new Date(event[3]+'T12:00:00Z').getUTCDate()%3;\n const style=color?' style=\"--event-color:'+escapeHtml(color)+'\"':'';\n return '<div class=\"home-event event-list-card\" data-planner-event=\"'+escapeHtml(event[6]??'')+'\" data-home-event-accent=\"'+accent+'\"'+style+'>'+date+'<div class=\"home-event-content\">'+html+'</div></div>';\n}\nfunction wilkzeitBaseEventRow(event){")
    .replace("function render(){\n renderNavigation();", "let wilkzeitRenderedPage;\nfunction render(){\n if(wilkzeitRenderedPage!==page){\n  wilkzeitRenderedPage=page;\n  window.scrollTo({top:0,left:0,behavior:'instant'});\n }\n renderNavigation();")
    .replace("function home(){", "function wilkzeitTodayMeal(){\n const dayKey=sampleDay(0);\n const daysSinceAnchor=Math.round((Date.parse(dayKey)-Date.parse(mealAnchor))/86400000);\n const day=((daysSinceAnchor%7)+7)%7;\n const week=shiftDate(dayKey,-day);\n const meal=mealOverrides.get(week)?.[day];\n if(meal==null||!meals[meal])return '';\n const state=cookedMeals.get(week)?.[day];\n return `<section class=\"card wilkzeit-today-meal\"><div><strong>Heute auf dem Speiseplan</strong><div>${escapeHtml(meals[meal][0])}${state==='skipped'?' \u00b7 Ausgefallen':state===true?' \u00b7 Gekocht':''}</div></div>${go('Speiseplan','Speiseplan \u00f6ffnen')}</section>`;\n}\nfunction home(){")
    .replace("${upcomingTasks()}${gallery()}", "${upcomingTasks()}${wilkzeitTodayMeal()}${gallery()}")
@@ -4354,7 +4443,15 @@ async function openFamilySession(token,deadline,expiresAt,keep=null){
   const familyTheme=document.querySelector('#wilkzeit-family-theme').textContent;
   familyApp.srcdoc=familyHtml.replace(/<\/head>/i,()=>'<style>'+familyTheme+'</style></head>').replace(/\bprofile\s*=\s*(['"])Patrick\1/,()=> 'profile='+JSON.stringify(own.display_name));
   syncPresence();
-  upcomingTimer=setInterval(()=>familyApp.contentWindow?.wilkzeitUpdateUpcoming?.(),15000);
+  upcomingTimer=setInterval(()=>{
+   familyApp.contentWindow?.wilkzeitUpdateUpcoming?.();
+   const frame=familyApp.contentDocument;
+   if(frame){
+    const {today}=wilkzeitCalendarNow();
+    refreshCalendarDateWords(frame,today);
+    arrangeCalendarScreens(frame);
+   }
+  },15000);
   presenceTimer=setInterval(syncPresence,25000);
   scheduleSessionExpiry();
   document.querySelector('#family-title').textContent='Hallo, '+own.display_name+'!';
