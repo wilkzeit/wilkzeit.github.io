@@ -648,6 +648,20 @@ html[data-theme=dark] main[data-shopping-screen] :is([data-shopping-store-captio
 html[data-theme=dark] main[data-shopping-screen] [data-shopping-article-copy] [data-shopping-article-quantity]{color:var(--muted,#d1bddf)}
 html[data-theme=dark] main[data-shopping-screen] :is([data-shopping-store-caption]>span,[data-shopping-category-caption],[data-shopping-item-menu]>summary){color:var(--control-ink,#dfcaff);background:var(--control,#47355b)}
 html[data-theme=dark] main[data-shopping-screen] [data-shopping-article-label] input[data-list=shopping]:not(:checked){background:var(--control,#47355b)}
+
+main[data-shopping-screen] .list-group [data-shopping-article-card]{
+ position:relative;display:grid!important;grid-template-columns:minmax(0,1fr)!important;
+ min-height:72px;padding:8px 12px;gap:0;
+}
+main[data-shopping-screen] .list-group [data-shopping-article-card]:has(> [data-shopping-item-menu]){padding-inline-end:62px}
+main[data-shopping-screen] .list-group [data-shopping-article-card] > [data-shopping-item-menu]{
+ position:absolute!important;inset:auto 10px auto auto;top:50%;transform:translateY(-50%);
+ width:44px;margin:0!important;align-self:center;z-index:2;
+}
+main[data-shopping-screen] .list-group [data-shopping-article-card] > [data-shopping-item-menu][open]{z-index:12}
+main[data-shopping-screen] .list-group [data-shopping-article-card] :is(label,[data-shopping-article-copy]){margin-block:0}
+main[data-shopping-screen] .list-group [data-shopping-article-card] > :is(div,span):empty{display:none}
+main[data-shopping-screen] .list-group:has([data-shopping-article-card]){padding-block:17px;margin-block-end:16px}
 [data-chat-web-link]{color:inherit;text-decoration:underline;overflow-wrap:anywhere}
 footer[data-family-footer]{margin-block-start:12px;padding-block-start:8px}
 html[data-theme=dark] .home-event-people>span{background:#272030;color:var(--ink)}
@@ -1250,6 +1264,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ 'Das Drei-Punkte-Menü steht rechts neben dem Artikeltext. Die Einkaufskarten brauchen dadurch weniger Platz.',
  'Die Artikelkarten übernehmen den Pastellrahmen, die Schrift und die Maße der Vorlage.',
  'Die Artikelkarten im Einkauf folgen der Vorlage mit Checkbox, Menge und Drei-Punkte-Menü. Ihre Abstände entsprechen den Kacheln der Startseite.',
  'Das Geschäftsmenü der Einkaufsliste enthält „Geschäft+“. Die Eingabehilfen heißen „Kategorien“ und „Details+“.',
