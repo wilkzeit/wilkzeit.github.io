@@ -1272,6 +1272,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ 'Im Familienchat stehen Name und Uhrzeit einer Nachricht in derselben Zeile.',
  'Das Wilkzeit-Logo im Familienchat erscheint wie auf der Startseite.',
  'Der Familienchat nutzt mehr Platz für Nachrichten, zeigt je Profil einen Farbpunkt und hält die Kameravorschau beim Öffnen auf gleicher Größe.',
  'Der Familienchat hat eine neue Ansicht mit farbigen Nachrichtenblasen und beschrifteten Schaltflächen.',
@@ -1808,6 +1809,19 @@ const familyChatTools=[
  ['data-chat-voice','Sprache','<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3m-4 0h8"/>'],
  ['data-chat-location','Standort','<path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>']
 ];
+function arrangeChatMessageTime(heading,sender){
+ const isTime=element=>element?.matches('time,.chat-time,.chat-message-time')
+  ||(element?.matches('span,small,div,p')&&/^\d{1,2}:\d{2}(?:\s*Uhr)?$/.test(element.textContent.trim()));
+ const adjacent=heading.nextElementSibling;
+ const time=heading.querySelector('time,.chat-time,.chat-message-time')
+  ??[...heading.querySelectorAll('span,small,div,p')].reverse().find(isTime)
+  ??(isTime(adjacent)?adjacent:null);
+ if(!time||time.contains(sender))return;
+ let name=sender;
+ while(name.parentElement!==heading)name=name.parentElement;
+ if(time.parentElement!==heading||time.previousElementSibling!==name)name.after(time);
+ time.dataset.chatInlineTime='';
+}
 function arrangeFamilyChat(frame){
  const card=frame.querySelector('.wilkzeit-family-chat-window [data-family-chat-card]');
  if(!card)return;
@@ -1834,8 +1848,10 @@ function arrangeFamilyChat(frame){
  }
  for(const heading of card.querySelectorAll('.chat-message-head')){
   const row=heading.closest('.item');
-  const sender=heading.querySelector('strong')?.textContent.trim();
+  const name=heading.querySelector('strong');
+  const sender=name?.textContent.trim();
   if(!row||!sender)continue;
+  arrangeChatMessageTime(heading,name);
   row.toggleAttribute('data-chat-own',sender===activeProfileName);
   if(chatTypingNames.has(sender.toLowerCase()))row.dataset.chatSender=sender.toLowerCase();
  }
@@ -4865,6 +4881,8 @@ body .wilkzeit-family-chat-window [data-wilkzeit-chat-scroll] .item[data-chat-ow
  display:flex;align-items:baseline;gap:6px;margin:0 0 3px;color:var(--chat-secondary);
  font-size:.75em;
 }
+.wilkzeit-family-chat-window .chat-message-head:has(> [data-chat-inline-time]){flex-direction:row;flex-wrap:nowrap}
+.wilkzeit-family-chat-window .chat-message-head > [data-chat-inline-time]{flex:0 0 auto;align-self:baseline;width:auto;margin-block:0;white-space:nowrap}
 .wilkzeit-family-chat-window .chat-message-head strong{
  color:var(--chat-person-ink,var(--chat-text));font-size:1.2em;margin-inline-end:auto;
 }
