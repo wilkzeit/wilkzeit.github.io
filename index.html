@@ -472,7 +472,10 @@ main[data-calendar-month-view]:has([data-calendar-day-overview]) [data-planner-e
 [data-calendar-day-item]{position:relative;display:grid;gap:4px;text-align:start;padding:12px 34px 12px 12px;width:100%;margin-bottom:8px;color:var(--ink,#291e38);background:var(--calendar-tint);border-radius:13px}
 [data-calendar-day-item]::after{content:'›';position:absolute;inset-inline-end:13px;top:50%;translate:0 -50%;font-size:23px;color:var(--calendar-accent)}
 [data-calendar-ordered-week] [data-week-upcoming],[data-calendar-ordered-week] [data-week-past-list]{display:grid;gap:8px}
-[data-calendar-ordered-week] [data-week-past]{margin-top:16px}
+[data-calendar-ordered-week] [data-week-past]{margin:0 0 10px}
+[data-calendar-ordered-week] [data-week-past]>summary{cursor:pointer;min-height:44px;padding:10px 12px;border:1px solid var(--control-border,#e3d8ee);border-radius:12px;background:var(--control,#f7f3fa);color:var(--control-ink,#5534a2)}
+[data-calendar-ordered-week] [data-week-past]>summary span{float:inline-end}
+[data-calendar-ordered-week] [data-week-past][open] [data-week-past-list]{margin-top:8px}
 [data-calendar-event-open]{min-height:44px;min-width:44px;padding:0;font-size:24px}
 main[data-calendar-modern] [data-calendar-entry-layout]{display:none}
 main[data-calendar-modern] [data-calendar-menu]{display:none;padding:14px;margin:0}
@@ -1110,6 +1113,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ 'Abgelaufene Termine stehen in der Wochenansicht in einem aufklappbaren Abschnitt oberhalb der kommenden Termine.',
  'Die Wochenansicht zeigt kommende Termine chronologisch und abgelaufene darunter. Terminkacheln kennzeichnen Heute und Morgen.',
  'Der Kalender hat eine kompakte Monatsansicht, eine Tagesübersicht, ein gruppiertes Menü und ein Terminformular mit Symbolauswahl und Foto-Import.',
  'Kalender und To-Do haben ein gemeinsames Symbol für Familie.',
@@ -3805,6 +3809,7 @@ function refreshCalendarDateWords(frame,today){
   if(label&&label.textContent!==text)label.textContent=text;
  }
 }
+const weekPastExpanded=new WeakMap();
 function arrangeCalendarWeek(frame,main,today,time){
  const oldHeading=[...main.querySelectorAll('h2,h3,h4')].find(element=>element.textContent.trim()==='Weitere Termine dieser Woche');
  if(!oldHeading||!calendarSnapshot)return;
@@ -3816,7 +3821,12 @@ function arrangeCalendarWeek(frame,main,today,time){
   section=frame.createElement('section');
   section.className='card';
   section.dataset.calendarOrderedWeek='';
-  section.innerHTML='<h2>Termine dieser Woche</h2><div data-week-upcoming></div><section data-week-past><h3>Abgelaufene Termine</h3><div data-week-past-list></div></section>';
+  section.innerHTML='<h2>Termine dieser Woche</h2><details data-week-past hidden><summary>Abgelaufene Termine <span data-week-past-count></span></summary><div data-week-past-list></div></details><div data-week-upcoming></div>';
+  const disclosure=section.querySelector('[data-week-past]');
+  disclosure.open=weekPastExpanded.get(frame)===true;
+  disclosure.addEventListener('toggle',()=>{
+   if(disclosure.isConnected)weekPastExpanded.set(frame,disclosure.open);
+  });
   (oldHeading.closest('.card, section')??oldHeading).before(section);
  }
  const upcoming=section.querySelector('[data-week-upcoming]');
@@ -3850,6 +3860,9 @@ function arrangeCalendarWeek(frame,main,today,time){
   if(list.children[index]!==card)list.insertBefore(card,list.children[index]??null);
  }
  pastGroup.hidden=pastIndex===0;
+ const count=pastGroup.querySelector('[data-week-past-count]');
+ const label=String(pastIndex);
+ if(count.textContent!==label)count.textContent=label;
  for(const title of oldGroups){
   const group=title.closest('.card, section');
   title.hidden=true;
