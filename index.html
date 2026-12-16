@@ -522,7 +522,8 @@ main[data-calendar-screen-open]:not([data-calendar-screen-open=menu]){display:no
 [data-shopping-heading] :is(h1,h2,button){margin:0}
 [data-shopping-heading] :is(h1,h2){font-size:clamp(23px,6.4vw,36px);font-weight:800}
 [data-shopping-heading] button{white-space:nowrap;min-height:44px}
-[data-shopping-filter]{display:block;width:100%;min-height:44px;margin:0 0 12px;font-weight:700;border-radius:13px}
+[data-shopping-filter-label]{display:block;font-size:0}
+[data-shopping-filter]{display:block;font-size:1rem;width:100%;min-height:44px;margin:0 0 12px;font-weight:700;border-radius:13px}
 [data-shopping-primary] input{min-height:48px;border-radius:13px}
 [data-shopping-primary]>label{font-size:0}
 [data-shopping-primary] input{font-size:1rem}
@@ -1144,6 +1145,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ 'Die neue Einkaufsliste wird auch mit der vorhandenen Schaltfläche zum Hinzufügen angezeigt.',
  'Die Einkaufsliste hat einen Geschäftsfilter, eine kompakte Artikelerfassung und einen ausklappbaren Bereich für abgehakte Artikel.',
  'Ferien, Feiertage und Schichten stehen in Tag, Woche und Monat unter den Terminen.',
  'Ferien, Feiertage und Schichten stehen in Tag, Woche und Monat direkt unter den Reitern. Die Kalenderabstände sind an die Startseite angeglichen.',
@@ -2422,14 +2424,16 @@ function arrangeShoppingScreen(frame){
  const inStore=main.querySelector('[data-open-in-store]');
  let state=shoppingPresentation.get(form);
  if(!state){
-  const submit=form.querySelector('[data-shopping-primary] [type=submit]');
+  const submit=[...form.querySelectorAll('[data-shopping-primary] :is(button,input)')].find(control=>control.type==='submit');
   const fields=form.querySelector('[data-shopping-fields]');
   const title=form.elements.namedItem('title');
   if(!submit||!fields||!title)return;
-  const filter=frame.createElement('select');
+  const nativeFilter=[...main.querySelectorAll('select')].find(select=>!select.closest('form#shopping')&&[...select.options].some(option=>option.textContent.trim()==='Alle Geschäfte'));
+  const filter=nativeFilter??frame.createElement('select');
   filter.dataset.shoppingFilter='';
   filter.setAttribute('aria-label','Geschäfte filtern');
-  form.before(filter);
+  if(!nativeFilter)form.before(filter);
+  else filter.closest('label')?.setAttribute('data-shopping-filter-label','');
   title.placeholder='Artikel hinzufügen';
   title.setAttribute('aria-label','Artikel hinzufügen');
   submit.setAttribute('aria-label','Artikel hinzufügen');
@@ -2471,9 +2475,9 @@ function arrangeShoppingScreen(frame){
    completed.innerHTML='<summary></summary><div></div>';
    main.append(completed);
   }
-  state={filter,completed};
+  state={filter,completed,nativeFilter};
   shoppingPresentation.set(form,state);
-  filter.onchange=()=>{
+  if(!nativeFilter)filter.onchange=()=>{
    shoppingStoreSelection.set(frame,filter.value);
    arrangeShoppingScreen(frame);
   };
@@ -2489,11 +2493,14 @@ function arrangeShoppingScreen(frame){
  const {filter,completed}=state;
  const prior=shoppingStoreSelection.get(frame)??filter.value;
  const storeKey=JSON.stringify(stores);
- if(state.storeKey!==storeKey){
+ if(!state.nativeFilter&&state.storeKey!==storeKey){
   state.storeKey=storeKey;
   filter.replaceChildren(new frame.defaultView.Option('Alle Geschäfte',''),...stores.map(store=>new frame.defaultView.Option(store,store)));
   filter.value=stores.includes(prior)?prior:'';
  }
+ const activeStore=state.nativeFilter
+  ?(filter.selectedOptions[0]?.textContent.trim()==='Alle Geschäfte'?'':filter.selectedOptions[0]?.textContent.trim())
+  :filter.value;
  const groups=new Map();
  for(const entry of entries){
   const group=entry.input.closest('.list-group');
@@ -2503,7 +2510,7 @@ function arrangeShoppingScreen(frame){
   if(row&&row!==group&&row.querySelectorAll('input[data-list="shopping"]').length===1){
    row.toggleAttribute('data-shopping-checked-row',entry.checked);
    if(row.matches('.item')&&!row.querySelector('[data-shopping-item-menu]')){
-    const controls=[...row.querySelectorAll('button[type=button],button:not([type])')].filter(button=>!button.closest('label,details')&&/bearbeiten|löschen|entfernen/i.test(button.textContent+' '+(button.title??'')+' '+(button.getAttribute('aria-label')??'')));
+    const controls=[...row.querySelectorAll('button[type=button],button:not([type])')].filter(button=>!button.closest('label,details')&&/bearbeiten|löschen|entfernen|✏/i.test(button.textContent+' '+(button.title??'')+' '+(button.getAttribute('aria-label')??'')));
     if(controls.length){
      const menu=frame.createElement('details');
      menu.dataset.shoppingItemMenu='';
@@ -2522,7 +2529,7 @@ function arrangeShoppingScreen(frame){
  const shownStores=new Set();
  for(const [group,items] of groups){
   const {store,category}=items[0];
-  const visible=(!filter.value||filter.value===store)&&items.some(item=>!item.checked);
+  const visible=(!activeStore||activeStore===store)&&items.some(item=>!item.checked);
   group.toggleAttribute('data-shopping-group-hidden',!visible);
   let header=group.querySelector('[data-shopping-store-caption]');
   const categoryHeading=[...group.querySelectorAll('h3')].find(node=>!node.closest('[data-shopping-store-caption]'));
@@ -2547,7 +2554,7 @@ function arrangeShoppingScreen(frame){
   if(header.lastElementChild.textContent!==count+' offen')header.lastElementChild.textContent=count+' offen';
   if(visible)shownStores.add(store);
  }
- const checked=entries.filter(item=>item.checked&&(!filter.value||item.store===filter.value));
+ const checked=entries.filter(item=>item.checked&&(!activeStore||item.store===activeStore));
  const summary=completed.querySelector('summary');
  const text='Abgehakt ('+checked.length+')';
  if(summary.textContent!==text)summary.textContent=text;
