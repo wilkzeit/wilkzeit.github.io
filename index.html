@@ -1810,17 +1810,24 @@ const familyChatTools=[
  ['data-chat-location','Standort','<path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>']
 ];
 function arrangeChatMessageTime(heading,sender){
- const isTime=element=>element?.matches('time,.chat-time,.chat-message-time')
+ const isTime=element=>element?.matches('[data-chat-inline-time],time,.chat-time,.chat-message-time')
   ||(element?.matches('span,small,div,p')&&/^\d{1,2}:\d{2}(?:\s*Uhr)?$/.test(element.textContent.trim()));
  const adjacent=heading.nextElementSibling;
- const time=heading.querySelector('time,.chat-time,.chat-message-time')
+ const time=heading.querySelector('[data-chat-inline-time],time,.chat-time,.chat-message-time')
   ??[...heading.querySelectorAll('span,small,div,p')].reverse().find(isTime)
   ??(isTime(adjacent)?adjacent:null);
  if(!time||time.contains(sender))return;
- let name=sender;
- while(name.parentElement!==heading)name=name.parentElement;
- if(time.parentElement!==heading||time.previousElementSibling!==name)name.after(time);
- time.dataset.chatInlineTime='';
+ let meta=heading.querySelector(':scope > [data-chat-name-time]');
+ if(!meta){
+  meta=heading.ownerDocument.createElement('span');
+  meta.dataset.chatNameTime='';
+  const nameContainer=[...heading.children].find(child=>child.contains(sender));
+  nameContainer.before(meta);
+  meta.append(sender,time);
+  if(!nameContainer.textContent.trim()&&!nameContainer.children.length)nameContainer.remove();
+ }
+ if(time.parentElement!==meta)meta.append(time);
+ if(!time.hasAttribute('data-chat-inline-time'))time.dataset.chatInlineTime='';
 }
 function arrangeFamilyChat(frame){
  const card=frame.querySelector('.wilkzeit-family-chat-window [data-family-chat-card]');
@@ -4881,8 +4888,10 @@ body .wilkzeit-family-chat-window [data-wilkzeit-chat-scroll] .item[data-chat-ow
  display:flex;align-items:baseline;gap:6px;margin:0 0 3px;color:var(--chat-secondary);
  font-size:.75em;
 }
-.wilkzeit-family-chat-window .chat-message-head:has(> [data-chat-inline-time]){flex-direction:row;flex-wrap:nowrap}
-.wilkzeit-family-chat-window .chat-message-head > [data-chat-inline-time]{flex:0 0 auto;align-self:baseline;width:auto;margin-block:0;white-space:nowrap}
+body .wilkzeit-family-chat-window .chat-message-head:has(> [data-chat-name-time]){flex-direction:row;flex-wrap:nowrap}
+.wilkzeit-family-chat-window [data-chat-name-time]{display:inline-flex;flex:none;align-items:baseline;gap:6px;white-space:nowrap;margin-inline-end:auto}
+.wilkzeit-family-chat-window [data-chat-name-time] > [data-chat-inline-time]{flex:none;width:auto;margin:0;white-space:nowrap}
+.wilkzeit-family-chat-window .chat-message-head [data-chat-name-time] > strong{margin-inline-end:0}
 .wilkzeit-family-chat-window .chat-message-head strong{
  color:var(--chat-person-ink,var(--chat-text));font-size:1.2em;margin-inline-end:auto;
 }
