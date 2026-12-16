@@ -1114,6 +1114,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ 'Monats- und Wochenansicht zeigen abgelaufene Termine eingeklappt vor den kommenden. Leere Tageskarten werden ausgeblendet.',
  'In der Wochenansicht steht das Wochenraster wieder über der Terminliste. Leere Tagesblöcke entfallen.',
  'Der Abschnitt für abgelaufene Termine ist in der Wochenansicht auch ohne abgelaufene Einträge sichtbar.',
  'Abgelaufene Termine stehen in der Wochenansicht in einem aufklappbaren Abschnitt oberhalb der kommenden Termine.',
@@ -3813,6 +3814,7 @@ function refreshCalendarDateWords(frame,today){
  }
 }
 const weekPastExpanded=new WeakMap();
+const monthPastExpanded=new WeakMap();
 const requestedCalendarViews=new WeakMap();
 function calendarWeekBounds(day){
  const first=new Date(day+'T12:00:00Z');
@@ -3825,104 +3827,123 @@ function isOnlyCalendarDate(text){
  const label=(text??'').normalize('NFKC').replace(/[\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069]/g,'').trim();
  return /^\d{1,2}\.\s*\p{L}+\.?$/u.test(label);
 }
-function hideEmptyCalendarWeekDays(main,section){
- for(const block of main.querySelectorAll('.card, section, article, :scope > div')){
-  if(block===section||section.contains(block)||block.contains(section))continue;
-  const hasEntries=block.querySelector('[data-planner-event], [data-day], form, details')||[...block.querySelectorAll('button, a[href], input, select, textarea')].some(control=>control.getClientRects().length);
-  const empty=!hasEntries&&(isOnlyCalendarDate(block.textContent)||isOnlyCalendarDate(block.innerText??''));
-  if(empty!==block.hasAttribute('data-week-empty-date'))block.toggleAttribute('data-week-empty-date',empty);
+function calendarMonthRange(main,cells,selected){
+ const monthNames=new Intl.DateTimeFormat('de-DE',{month:'long',timeZone:'UTC'});
+ const headings=[...main.querySelectorAll('h2,h3,h4,.heading')].map(node=>node.textContent.trim());
+ const year=headings.map(title=>title.match(/^([\p{L}]+)\s+(\d{4})$/u)).find(Boolean);
+ let month='';
+ if(year){
+  for(let index=0;index<12;index++){
+   if(monthNames.format(Date.UTC(Number(year[2]),index,1)).toLowerCase()===year[1].toLowerCase()){
+    month=year[2]+'-'+String(index+1).padStart(2,'0');
+    break;
+   }
+  }
  }
+ if(!month){
+  const counts=new Map();
+  for(const cell of cells){
+   const key=cell.dataset.day?.slice(0,7);
+   if(/^\d{4}-\d{2}$/.test(key))counts.set(key,(counts.get(key)??0)+1);
+  }
+  month=[...counts].sort((a,b)=>b[1]-a[1])[0]?.[0]??selected.slice(0,7);
+ }
+ const first=month+'-01';
+ const last=new Date(first+'T12:00:00Z');
+ last.setUTCMonth(last.getUTCMonth()+1,0);
+ return [first,last.toISOString().slice(0,10)];
 }
-function arrangeCalendarWeek(frame,main,today,time){
+function arrangeCalendarPeriod(frame,main,today,time,month,gridCard,cells){
  const oldHeading=[...main.querySelectorAll('h2,h3,h4')].find(element=>/weitere\s+termine\s+dieser\s+woche/i.test(element.textContent.trim()));
  const weekButton=[...main.querySelectorAll('button')].find(button=>button.textContent.trim()==='Woche');
- const weekSelected=oldHeading||requestedCalendarViews.get(frame)==='Woche'||weekButton?.matches('.primary,.active,.selected,[aria-pressed=true],[aria-current=true],[aria-selected=true]');
- if(!weekSelected||!calendarSnapshot)return;
- const records=new Map(calendarSnapshot.payload.map(entry=>[String(entry[6]),entry]));
- const cards=[...main.querySelectorAll('[data-planner-event]')].filter(card=>records.has(card.dataset.plannerEvent));
- const selected=frame.defaultView.wilkzeitSelectedCalendarDay?.()||today;
- const [start,end]=calendarWeekBounds(/^\d{4}-\d{2}-\d{2}$/.test(selected)?selected:today);
- const shown=new Set(cards.map(card=>card.dataset.plannerEvent));
- for(const entry of records.values()){
-  if(entry[3]>end||(entry[9]||entry[3])<start||shown.has(String(entry[6]))||!isPastCalendarEntry(entry,today,time))continue;
-  const html=frame.defaultView.wilkzeitRenderCalendarEvent?.(entry);
-  if(!html)continue;
-  const template=frame.createElement('template');
-  template.innerHTML=html;
-  if(template.content.firstElementChild)cards.push(template.content.firstElementChild);
- }
+ const view=requestedCalendarViews.get(frame);
+ const weekSelected=oldHeading||view==='Woche'||weekButton?.matches('.primary,.active,.selected,[aria-pressed=true],[aria-current=true],[aria-selected=true]');
+ if(!calendarSnapshot||!month&&!weekSelected)return;
+ const render=frame.defaultView.wilkzeitRenderCalendarEvent;
+ if(!render)return;
+ const chosenDay=frame.defaultView.wilkzeitSelectedCalendarDay?.();
+ const selected=/^\d{4}-\d{2}-\d{2}$/.test(chosenDay)?chosenDay:today;
+ const [start,end]=month?calendarMonthRange(main,cells,selected):calendarWeekBounds(selected);
+ const records=new Map(calendarSnapshot.payload.filter(entry=>entry[3]<=end&&(entry[9]||entry[3])>=start).map(entry=>[String(entry[6]),entry]));
+ const rangeTitle=[...main.querySelectorAll('h2,h3,h4')].find(title=>/\d{1,2}\.\s*\p{L}+\.?.*\bbis\b.*\d{1,2}\./iu.test(title.textContent.trim()));
+ const grid=gridCard??rangeTitle?.closest('.card, section')??cells[0]?.closest('.card, section');
  let section=main.querySelector('[data-calendar-ordered-week]');
+ const expansion=month?monthPastExpanded:weekPastExpanded;
+ if(section&&section.dataset.calendarOrderedWeek!==(month?'month':'week')){
+  section.remove();
+  section=null;
+ }
  if(!section){
   section=frame.createElement('section');
   section.className='card';
-  section.dataset.calendarOrderedWeek='';
-  section.innerHTML='<h2>Termine dieser Woche</h2><details data-week-past hidden><summary>Abgelaufene Termine <span data-week-past-count></span></summary><div data-week-past-list></div></details><div data-week-upcoming></div>';
-  const disclosure=section.querySelector('[data-week-past]');
-  disclosure.open=weekPastExpanded.get(frame)===true;
+  section.dataset.calendarOrderedWeek=month?'month':'week';
+  section.innerHTML='<h2></h2><details data-week-past><summary>Abgelaufene Termine <span data-week-past-count></span></summary><div data-week-past-list></div></details><div data-week-upcoming></div>';
+  section.querySelector('h2').textContent=month?'Termine dieses Monats':'Termine dieser Woche';
+  const disclosure=section.querySelector('details');
+  disclosure.open=expansion.get(frame)===true;
   disclosure.addEventListener('toggle',()=>{
-   if(disclosure.isConnected)weekPastExpanded.set(frame,disclosure.open);
+   if(disclosure.isConnected)expansion.set(frame,disclosure.open);
   });
  }
- const cells=[...main.querySelectorAll('[data-day]')];
- const rangeTitle=[...main.querySelectorAll('h2,h3,h4')].find(title=>/\d{1,2}\.\s*\p{L}+\.?.*\bbis\b.*\d{1,2}\./iu.test(title.textContent.trim()));
- const weekGrid=rangeTitle?.closest('.card, section')??cells[0]?.closest('.card, section');
- if(weekGrid&&weekGrid!==section&&!weekGrid.contains(section)){
-  const layers=main.querySelector('[data-calendar-layers-list]');
-  const anchor=layers&&weekGrid.compareDocumentPosition(layers)&Node.DOCUMENT_POSITION_FOLLOWING?layers:weekGrid;
+ const layers=main.querySelector('[data-calendar-layers-list]');
+ const anchor=layers&&(!grid||grid.compareDocumentPosition(layers)&Node.DOCUMENT_POSITION_FOLLOWING)?layers:grid;
+ if(anchor&&!anchor.contains(section)){
   if(anchor.nextElementSibling!==section)anchor.after(section);
- }else if(!section.isConnected){
-  main.append(section);
+ }else if(!section.isConnected)main.append(section);
+ const existing=new Map();
+ const emptied=new Set();
+ if(oldHeading)emptied.add(oldHeading.closest('.card, section')??oldHeading);
+ for(const card of main.querySelectorAll('[data-planner-event]')){
+  if(!section.contains(card)){
+   let block=card.parentElement;
+   while(block&&block!==main&&!block.contains(section)&&!block.contains(grid)){
+    if(block.matches('.card,section,article')||block.parentElement===main)emptied.add(block);
+    block=block.parentElement;
+   }
+  }
+  const id=card.dataset.plannerEvent;
+  if(!records.has(id)||existing.has(id))card.remove();
+  else existing.set(id,card);
  }
  const upcoming=section.querySelector('[data-week-upcoming]');
- const pastGroup=section.querySelector('[data-week-past]');
- const past=pastGroup.querySelector('[data-week-past-list]');
- const oldGroups=new Set();
- if(oldHeading)oldGroups.add(oldHeading.closest('.card, section')??oldHeading);
- for(const title of main.querySelectorAll('h2,h3,h4')){
-  if(!/^\d{1,2}\.\s*\p{L}+\.?$/u.test(title.textContent.trim()))continue;
-  const group=title.closest('.card, section');
-  if(group&&!section.contains(group)&&!group.contains(section)&&!group.querySelector('[data-day]'))oldGroups.add(group);
- }
- const unique=new Map();
- for(const card of cards){
-  if(unique.has(card.dataset.plannerEvent)){
-   card.remove();
-   continue;
+ const past=section.querySelector('[data-week-past-list]');
+ let currentCount=0,pastCount=0;
+ const ordered=[...records.values()].sort((a,b)=>a[3].localeCompare(b[3])||String(a[4]??'').localeCompare(String(b[4]??'')));
+ for(const entry of ordered){
+  let card=existing.get(String(entry[6]));
+  if(!card){
+   const template=frame.createElement('template');
+   template.innerHTML=render(entry);
+   card=template.content.firstElementChild;
+   if(!card)continue;
   }
-  unique.set(card.dataset.plannerEvent,card);
- }
- const sorted=[...unique.values()].sort((a,b)=>{
-  const left=records.get(a.dataset.plannerEvent);
-  const right=records.get(b.dataset.plannerEvent);
-  return left[3].localeCompare(right[3])||String(left[4]??'').localeCompare(String(right[4]??''));
- });
- let upcomingIndex=0;
- let pastIndex=0;
- for(const card of sorted){
-  const expired=isPastCalendarEntry(records.get(card.dataset.plannerEvent),today,time);
+  const expired=isPastCalendarEntry(entry,today,time);
   const list=expired?past:upcoming;
-  const index=expired?pastIndex++:upcomingIndex++;
+  const index=expired?pastCount++:currentCount++;
   if(list.children[index]!==card)list.insertBefore(card,list.children[index]??null);
  }
- pastGroup.hidden=false;
+ const count=section.querySelector('[data-week-past-count]');
+ if(count.textContent!==String(pastCount))count.textContent=String(pastCount);
  let empty=past.querySelector('[data-week-past-empty]');
- if(pastIndex===0&&!empty){
+ if(pastCount===0&&!empty){
   empty=frame.createElement('p');
   empty.dataset.weekPastEmpty='';
-  empty.textContent='Keine abgelaufenen Termine in dieser Woche.';
+  empty.textContent=month?'Keine abgelaufenen Termine in diesem Monat.':'Keine abgelaufenen Termine in dieser Woche.';
   past.append(empty);
- }else if(pastIndex>0&&empty)empty.remove();
- const count=pastGroup.querySelector('[data-week-past-count]');
- const label=String(pastIndex);
- if(count.textContent!==label)count.textContent=label;
- for(const group of oldGroups){
-  if(group!==weekGrid&&!group.contains(section)&&!group.querySelector('button, input, select, details, [data-day], a[href]')){
-   group.dataset.weekEmptied='';
+ }else if(pastCount>0&&empty)empty.remove();
+ for(const block of main.querySelectorAll('.card,section,article,:scope > div')){
+  if(isOnlyCalendarDate(block.textContent)||isOnlyCalendarDate(block.innerText??''))emptied.add(block);
+ }
+ for(const block of emptied){
+  if(block===grid||block===section||section.contains(block)||block.contains(section)||block.querySelector('[data-day],[data-planner-event]'))continue;
+  const visibleControl=[...block.querySelectorAll('button, input, select, textarea, a[href], summary')].some(control=>control.getClientRects().length);
+  // A legacy appointment panel can contain containers and hidden controls after its cards were moved.
+  const text=(block.innerText||block.textContent||'').trim();
+  if(!visibleControl&&(!text||isOnlyCalendarDate(text)||/^weitere\s+termine\s+dieser\s+woche$/i.test(text))){
+   if(!block.hasAttribute('data-week-emptied'))block.dataset.weekEmptied='';
   }
  }
- hideEmptyCalendarWeekDays(main,section);
 }
-
 function arrangeCalendarScreens(frame){
  const main=frame.querySelector('main');
  const heading=main?.querySelector('h1');
@@ -3983,10 +4004,12 @@ function arrangeCalendarScreens(frame){
   open.onclick=()=>openCalendarLayoutMenu(frame,main);
   titlebar.append(open);
  }
- const month=main.querySelectorAll('[data-day]').length>7;
+ const monthHeading=[...main.querySelectorAll('h2,h3,h4')].find(node=>/^(Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)\s+\d{4}$/i.test(node.textContent.trim()));
+ const selectedMode=requestedCalendarViews.get(frame);
+ const month=selectedMode==='Monat'||selectedMode!=='Woche'&&Boolean(monthHeading||main.querySelectorAll('[data-day]').length>7);
  main.toggleAttribute('data-calendar-month-view',month);
  const cells=[...main.querySelectorAll('[data-day]')];
- const gridCard=month?cells[0]?.closest('.card, section'):null;
+ const gridCard=month?(monthHeading?.closest('.card, section')??cells[0]?.closest('.card, section')):null;
  if(gridCard){
   gridCard.dataset.calendarMonthCard='';
   const layers=main.querySelector('[data-calendar-layers-list]');
@@ -4004,6 +4027,8 @@ function arrangeCalendarScreens(frame){
    bar.append(nav[0],monthTitle,nav[1]);
   }
  }
+ const {today,time}=wilkzeitCalendarNow();
+ arrangeCalendarPeriod(frame,main,today,time,month,gridCard,cells);
  for(const card of main.querySelectorAll('[data-planner-event]')){
   if(card.querySelector('[data-calendar-event-open]'))continue;
   const button=frame.createElement('button');
@@ -4014,46 +4039,7 @@ function arrangeCalendarScreens(frame){
   button.onclick=()=>openCalendarDetails(frame,main,card.dataset.plannerEvent);
   card.append(button);
  }
- const {today,time}=wilkzeitCalendarNow();
- arrangeCalendarWeek(frame,main,today,time);
  refreshCalendarDateWords(frame,today);
- const selected=frame.defaultView.wilkzeitSelectedCalendarDay?.();
- if(!gridCard||!selected||!calendarSnapshot)return;
- let overview=main.querySelector('[data-calendar-day-overview]');
- if(!overview){
-  overview=frame.createElement('section');
-  overview.dataset.calendarDayOverview='';
-  overview.className='card';
-  (main.querySelector('[data-calendar-layers-list]')??gridCard).after(overview);
- }
- const entries=calendarSnapshot.payload.filter(item=>item[3]<=selected&&(item[9]||item[3])>=selected).sort((a,b)=>String(a[4]??'').localeCompare(String(b[4]??'')));
- const key=JSON.stringify([selected,today,entries]);
- if(overview.dataset.overviewKey===key)return;
- overview.dataset.overviewKey=key;
- const date=frame.createElement('h2');
- const dayWord=wilkzeitCalendarDayWord(selected,today);
- date.textContent=[dayWord,calendarLabel(selected)].filter(Boolean).join(' · ');
- const intro=frame.createElement('p');
- intro.textContent=entries.length?'Tagesübersicht für das ausgewählte Datum':'Keine Termine an diesem Tag.';
- overview.replaceChildren(date,intro);
- for(const entry of entries){
-  const button=frame.createElement('button');
-  button.type='button';
-  button.dataset.calendarDayItem='';
-  const title=frame.createElement('strong');
-  title.textContent=([entry[4],entry[5]].filter(Boolean).join('–')||'Ganztägig')+' · '+entry[1];
-  putPlannerSymbol(title,plannerIconSvg('calendar',entry[10]));
-  const people=frame.createElement('span');
-  people.textContent=(Array.isArray(entry[0])?entry[0]:[entry[0]]).join(' · ');
-  button.append(title,people);
-  button.onclick=()=>openCalendarDetails(frame,main,String(entry[6]));
-  overview.append(button);
- }
- if(entries.length){
-  const hint=frame.createElement('p');
-  hint.textContent='Termin antippen für Details und Aktionen.';
-  overview.append(hint);
- }
 }
 
 function arrangeCalendarEntryFields(frame){
