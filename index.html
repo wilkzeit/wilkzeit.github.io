@@ -1047,6 +1047,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ 'Kalender und To-Do haben ein gemeinsames Symbol für Familie.',
  'Kalender und To-Do haben eine Auswahl an Symbolen für Freizeit, Termine und Haushalt. Die Zuordnung wird gemeinsam gespeichert.',
  'Weblinks im Familienchat lassen sich antippen und öffnen.',
  '„Enter“ und „Als Gast eintreten“ spielen die Bausteinanimation im selben Tempo ab.',
@@ -3239,8 +3240,10 @@ function openCalendarSubscriptions(frame,state){
  frame.body.append(dialog);
  dialog.showModal();
 }
+const familyPlannerIcon=['Familie','M8 10a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Zm8 0a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Zm-4 5a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM3 19v-2a4 4 0 0 1 4-4m14 6v-2a4 4 0 0 0-4-4m-9 7v-1a3 3 0 0 1 3-3h2a3 3 0 0 1 3 3v1'];
 const plannerIcons={
  calendar:{
+  family:familyPlannerIcon,
   gaming:['Zocken','M7 7h10c2 0 3 2 4 5l1 4c0 3-3 3-4 1l-2-2H8l-2 2c-2 2-4 1-4-1l1-4c1-3 2-5 4-5Zm0 3v4m-2-2h4m6-1h.01m3 2h.01'],
   dice:['Brettspiele','M5 4h14l1 1v14l-1 1H5l-1-1V5Zm3 4h.01m8 0h.01m-4 4h.01m-4 4h.01m8 0h.01'],
   movie:['Kino','M3 9h18v11H3Zm0 0L2 5l17-4 1 4Zm4-5 3 4m3-5 3 4M3 13h18'],
@@ -3259,6 +3262,7 @@ const plannerIcons={
   rest:['Freizeit','M12 21S3 16 3 9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c0 7-9 12-9 12Z']
  },
  tasks:{
+  family:familyPlannerIcon,
   tidy:['Aufräumen','M3 9h18v12H3ZM2 5h20v4H2Zm7 8h6'],
   vacuum:['Saugen','M5 4h6v8H5Zm3 8v3h9a4 4 0 0 1 0 8h-4m-2-3h5m-8-5h.01'],
   mop:['Wischen','M17 3 9 15m-4-1 8 5-2 3H3l2-8Z'],
