@@ -480,7 +480,15 @@ main[data-calendar-month-view]:has([data-calendar-day-overview]) [data-planner-e
 [data-calendar-ordered-week] [data-week-past]>summary{cursor:pointer;min-height:44px;padding:10px 12px;border:1px solid var(--control-border,#e3d8ee);border-radius:12px;background:var(--control,#f7f3fa);color:var(--control-ink,#5534a2)}
 [data-calendar-ordered-week] [data-week-past]>summary span{float:inline-end}
 [data-calendar-ordered-week] [data-week-past][open] [data-week-past-list]{margin-top:8px}
-[data-calendar-event-open]{min-height:44px;min-width:44px;padding:0;font-size:24px}
+main[data-calendar-modern] .event-list-card[data-planner-event]{grid-template-columns:minmax(62px,22%) minmax(0,1fr) 44px;min-height:74px;padding-block:6px;gap:8px}
+main[data-calendar-modern] .event-list-card[data-planner-event] .home-event-date{min-height:54px}
+main[data-calendar-modern] .event-list-card[data-planner-event] .home-event-content>.item{padding-block:5px}
+main[data-calendar-modern] .event-list-card [data-calendar-inline-action]{display:none!important}
+[data-calendar-event-open]{min-height:44px;min-width:44px;margin:0;padding:0;display:grid;place-items:center;line-height:1;font-size:24px}
+[data-calendar-card-actions]{width:min(330px,90vw)}
+[data-calendar-card-actions] > div{display:grid;gap:6px}
+[data-calendar-card-actions] > div button{margin:0;text-align:start}
+[data-calendar-card-actions] [role=status]:empty{display:none}
 main[data-calendar-modern] [data-calendar-entry-layout]{display:none}
 main[data-calendar-modern] [data-calendar-menu]{display:none;padding:14px;margin:0}
 main[data-calendar-modern] [data-calendar-menu]>summary{display:none}
@@ -4435,6 +4443,63 @@ function openCalendarDetails(frame,main,id){
  };
  panel.append(edit,remove);
 }
+function openCalendarCardActions(frame,main,id){
+ const item=calendarSnapshot?.payload.find(entry=>String(entry[6])===id);
+ if(!item||item[7]!==calendarOwner){openCalendarDetails(frame,main,id);return}
+ const dialog=frame.createElement('dialog');
+ dialog.dataset.calendarCardActions='';
+ dialog.setAttribute('aria-label','Terminaktionen');
+ const title=frame.createElement('h2');
+ title.textContent=item[1];
+ const actions=frame.createElement('div');
+ const status=frame.createElement('p');
+ status.setAttribute('role','status');
+ const button=(label,action)=>{
+  const control=frame.createElement('button');
+  control.type='button';
+  control.className='secondary';
+  control.textContent=label;
+  control.onclick=action;
+  actions.append(control);
+ };
+ async function changeStatus(target){
+  if(!checkIdle())return;
+  const token=accessToken;
+  actions.inert=true;
+  status.textContent='Wird gespeichert …';
+  try{
+   const fresh=await window.wilkzeitData('section',{p_section:'calendar',p_revision:null,p_payload:null});
+   if(!dialog.isConnected||token!==accessToken)return;
+   const current=fresh.payload.find(entry=>String(entry[6])===id&&entry[7]===calendarOwner);
+   if(!current)throw Error('Dieser Termin ist nicht mehr verfügbar.');
+   const next=current.slice();
+   next[8]=target;
+   const result=await window.wilkzeitData('section',{p_section:'calendar',p_revision:fresh.revision,p_payload:fresh.payload.map(entry=>entry===current?next:entry)});
+   if(!dialog.isConnected||token!==accessToken)return;
+   if(result.conflict)throw Error('Der Kalender wurde gerade geändert. Versuche es erneut.');
+   dialog.close();
+   frame.defaultView.wilkzeitRefreshCalendar?.(result.payload,frame.defaultView.wilkzeitSelectedCalendarDay?.()??current[3]);
+  }catch(error){status.textContent=error.message||'Termin konnte nicht gespeichert werden.'}
+  finally{actions.inert=false}
+ }
+ button('Bearbeiten',()=>{dialog.close();openCalendarEditor(frame,main,item)});
+ button(item[8]==='done'?'Wieder öffnen':'Erledigt',()=>changeStatus(item[8]==='done'?'open':'done'));
+ button(item[8]==='cancelled'?'Absage zurücknehmen':'Absagen',()=>changeStatus(item[8]==='cancelled'?'open':'cancelled'));
+ button('Löschen',async event=>{
+  const select=main.querySelector('[data-calendar-delete] select');
+  if(!select)return;
+  select.value=id;
+  actions.inert=true;
+  try{await deleteCalendarEntry(select,event.currentTarget,status)}
+  finally{actions.inert=false}
+ });
+ button('Schließen',()=>dialog.close());
+ dialog.append(title,actions,status);
+ frame.body.append(dialog);
+ dialog.addEventListener('cancel',event=>{if(actions.inert)event.preventDefault()});
+ dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+ dialog.showModal();
+}
 const wilkzeitLocalClock=new Intl.DateTimeFormat('sv-SE',{
  timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'
 });
@@ -4679,13 +4744,17 @@ function arrangeCalendarScreens(frame){
  const {today,time}=wilkzeitCalendarNow();
  arrangeCalendarPeriod(frame,main,today,time,month,gridCard,cells);
  for(const card of main.querySelectorAll('[data-planner-event]')){
+  const content=card.querySelector('.home-event-content');
+  for(const control of content?.querySelectorAll('button,label')??[]){
+   if(!control.hasAttribute('data-calendar-inline-action')&&/^(Bearbeiten|Erledigt|Absagen|Abgesagt|Löschen|Termin löschen|Wieder öffnen|Absage zurücknehmen)$/i.test(control.textContent.trim()))control.dataset.calendarInlineAction='';
+  }
   if(card.querySelector('[data-calendar-event-open]'))continue;
   const button=frame.createElement('button');
   button.type='button';
   button.dataset.calendarEventOpen='';
-  button.setAttribute('aria-label','Termindetails öffnen');
-  button.textContent='›';
-  button.onclick=()=>openCalendarDetails(frame,main,card.dataset.plannerEvent);
+  button.setAttribute('aria-label','Terminaktionen öffnen');
+  button.textContent='⋯';
+  button.onclick=()=>openCalendarCardActions(frame,main,card.dataset.plannerEvent);
   card.append(button);
  }
  placeCalendarLayers(main,main.querySelector('[data-calendar-layers-list]'));
