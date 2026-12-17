@@ -922,12 +922,12 @@ html[data-theme=dark] [data-finance-view=fixed] .fin-due-total{color:#ffd198}
 [data-finance-view=month] .fin-month-totals>div+div{border-inline-start:1px solid var(--fin-border);padding-inline-start:clamp(8px,4.3vw,24px)}
 [data-finance-view=month] .fin-month-totals strong{font-size:clamp(10px,2.7vw,15px)}
 [data-finance-view=month] .fin-month-totals b{display:block;font-size:clamp(13px,3.9vw,22px);white-space:nowrap}
-[data-finance-view=month] .fin-chart-ring{display:grid;place-items:center;position:relative;width:min(100%,210px);margin:14px auto}
+[data-finance-view=month] .fin-chart-ring{display:grid;place-items:center;position:relative;width:min(80%,168px);margin:12px auto}
 [data-finance-view=month] .fin-chart-ring svg{display:block;width:100%;height:auto;overflow:visible}
 [data-finance-view=month] .fin-chart-ring circle[data-fin-action]{cursor:pointer}
 [data-finance-view=month] .fin-chart-ring circle[data-fin-action]:focus-visible{outline:none;stroke-width:6}
 [data-finance-view=month] .fin-chart-estimate{border-top:1px solid var(--fin-border);padding-top:8px;margin-top:12px}
-[data-finance-view=month] .fin-chart-total{position:absolute;text-align:center;pointer-events:none}
+[data-finance-view=month] .fin-chart-total{position:absolute;max-width:65%;text-align:center;pointer-events:none}
 [data-finance-view=month] .fin-chart-total strong{display:block;font-size:clamp(16px,5vw,25px)}
 [data-finance-view=month] .fin-chart-list{display:grid;gap:4px}
 [data-finance-view=month] .fin-chart-option{display:grid;grid-template-columns:10px minmax(0,1fr) auto auto;gap:8px;align-items:center;text-align:left;width:100%;background:var(--fin-card);color:var(--fin-ink)}
@@ -5014,8 +5014,8 @@ function financeExpenseChart(categories,selected,estimate){
   offset+=length;
  });
  const ring=segments.join('')||'<circle cx="20" cy="20" r="15.9155" fill="none" stroke="var(--fin-border)" stroke-width=".65"/>';
- const planned=estimate>0?'<p class="fin-row fin-chart-estimate"><span class="fin-muted">Vorläufige Einkaufssumme</span><strong>ca. '+financeEuro(estimate)+'</strong></p>':'';
- return heading+'<div class="fin-chart-ring"><svg viewBox="0 0 40 40" aria-hidden="true">'+ring+'</svg><div class="fin-chart-total"><strong>'+financeEuro(total)+'</strong><span class="fin-muted">Gebuchte Ausgaben</span></div></div><div class="fin-chart-list">'+options.join('')+'</div>'+planned+'</section>';
+ const planned=estimate>0?'<p class="fin-row fin-chart-estimate"><span class="fin-muted">Einkaufsschätzung · noch nicht gebucht</span><strong>ca. '+financeEuro(estimate)+'</strong></p>':'';
+ return heading+'<div class="fin-chart-ring"><svg viewBox="0 0 40 40" aria-hidden="true">'+ring+'</svg><div class="fin-chart-total">'+(total?'<strong>'+financeEuro(total)+'</strong><span class="fin-muted">Gebuchte Ausgaben</span>':'<span class="fin-muted">Noch keine Ausgaben</span>')+'</div></div><div class="fin-chart-list">'+options.join('')+'</div>'+planned+'</section>';
 }
 function financeRender(state){
  const {root,month,tab}=state;
@@ -5046,7 +5046,7 @@ function financeRender(state){
   state.chartCategories=categories;
   const selected=categories.some(([name])=>name===state.chartCategory)?state.chartCategory:null;
   if(monthEstimate>0){
-   content=content.replace(/<\/section>$/,line('Vorläufige Einkaufssumme','ca. '+financeEuro(monthEstimate),'fin-purple')+'</section>');
+   content=content.replace(/<\/section>$/,line('Einkaufsschätzung · noch nicht gebucht','ca. '+financeEuro(monthEstimate),'fin-purple')+'</section>');
   }
   content+=financeExpenseChart(categories,selected,monthEstimate);
   const bookingRows=state.entries.map((row,index)=>({row,index})).filter(({row})=>rows.includes(row)&&(!selected||row[1]==='Ausgabe'&&String(row[4]||'Ohne Kategorie')===selected)).sort((a,b)=>String(b.row[3]??'').localeCompare(String(a.row[3]??''))||b.index-a.index);
