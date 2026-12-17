@@ -3219,7 +3219,8 @@ function editSeriesEntries(entries,selectedId,scope,owner,fields){
   const start=Date.parse(entry[3])+delta;
   const next=[fields.people,fields.title,fields.type,seriesDate(start),fields.startTime,fields.endTime,entry[6],entry[7],entry[8]];
   if(duration)next.push(seriesDate(start+duration));
-  return next;
+  const symbol=fields.symbol??entry[10];
+  return symbol!==undefined?writePlannerIcon('calendar',next,symbol):next;
  });
 }
 const defaultSeriesColor='#7653b8';
@@ -3259,7 +3260,7 @@ function openCalendarSeries(frame){
  const dialog=frame.createElement('dialog');
  dialog.dataset.calendarSeries='';
  dialog.setAttribute('aria-labelledby','calendar-series-title');
- dialog.innerHTML='<header><h2 id="calendar-series-title">Serientermine</h2><form method="dialog"><button>Schließen</button></form></header><form data-series-form><label>Serientermin <select name="occurrence"><option value="">Neue Serie anlegen</option></select></label><div data-series-edit hidden><label>Änderung gilt für <select name="scope"><option value="one">Nur diesen Termin</option><option value="following">Diesen und alle folgenden</option><option value="all">Die ganze Serie</option></select></label></div><label>Titel <input name="title" required maxlength="120"></label><label>Art <input name="type" maxlength="60" placeholder="Termin"></label><label>Farbe <input name="seriesColor" type="color"></label><small>Die Farbe wird auf diesem Gerät gespeichert.</small><fieldset data-series-people><legend>Teilnehmer</legend></fieldset><div class="series-grid"><label>Termin am <input name="date" type="date" required></label><label>Mehrtägig bis <input name="endDate" type="date"></label><label>Von <input name="startTime" type="time"></label><label>Bis <input name="endTime" type="time"></label></div><div class="series-grid" data-series-repeat><label>Wiederholung <select name="frequency"><option value="daily">Täglich</option><option value="weekly" selected>Wöchentlich</option><option value="monthly">Monatlich</option><option value="yearly">Jährlich</option></select></label><label>Intervall <input name="interval" type="number" min="1" max="52" value="1" required></label><label>Letzter Termin spätestens am <input name="until" type="date"></label><small>Ohne Enddatum werden Termine für die nächsten zwölf Monate ab dem Startdatum angelegt. Monatsdaten wie der 31. werden in kürzeren Monaten ausgelassen.</small></div><p role="status" aria-live="polite"></p><div class="row"><button type="submit" value="save">Speichern</button><button type="button" value="color" hidden>Nur Farbe speichern</button><button type="submit" value="delete" formnovalidate hidden>Auswahl löschen</button></div><details><summary>Alle meine Serientermine löschen</summary><button type="submit" value="delete-series-all" formnovalidate disabled>Alle meine Serientermine löschen</button></details></form>';
+ dialog.innerHTML='<header><h2 id="calendar-series-title">Serientermine</h2><form method="dialog"><button>Schließen</button></form></header><form data-series-form><label>Serientermin <select name="occurrence"><option value="">Neue Serie anlegen</option></select></label><div data-series-edit hidden><label>Änderung gilt für <select name="scope"><option value="one">Nur diesen Termin</option><option value="following">Diesen und alle folgenden</option><option value="all">Die ganze Serie</option></select></label></div><label>Titel <input name="title" required maxlength="120"></label><label>Art <input name="type" maxlength="60" placeholder="Termin"></label><div><span>Symbol · optional</span><button type="button" class="secondary" data-calendar-inline-symbol>Symbol wählen</button></div><label>Farbe <input name="seriesColor" type="color"></label><small>Die Farbe wird auf diesem Gerät gespeichert.</small><fieldset data-series-people><legend>Teilnehmer</legend></fieldset><div class="series-grid"><label>Termin am <input name="date" type="date" required></label><label>Mehrtägig bis <input name="endDate" type="date"></label><label>Von <input name="startTime" type="time"></label><label>Bis <input name="endTime" type="time"></label></div><div class="series-grid" data-series-repeat><label>Wiederholung <select name="frequency"><option value="daily">Täglich</option><option value="weekly" selected>Wöchentlich</option><option value="monthly">Monatlich</option><option value="yearly">Jährlich</option></select></label><label>Intervall <input name="interval" type="number" min="1" max="52" value="1" required></label><label>Letzter Termin spätestens am <input name="until" type="date"></label><small>Ohne Enddatum werden Termine für die nächsten zwölf Monate ab dem Startdatum angelegt. Monatsdaten wie der 31. werden in kürzeren Monaten ausgelassen.</small></div><p role="status" aria-live="polite"></p><div class="row"><button type="submit" value="save">Speichern</button><button type="button" value="color" hidden>Nur Farbe speichern</button><button type="submit" value="delete" formnovalidate hidden>Auswahl löschen</button></div><details><summary>Alle meine Serientermine löschen</summary><button type="submit" value="delete-series-all" formnovalidate disabled>Alle meine Serientermine löschen</button></details></form>';
  const form=dialog.querySelector('[data-series-form]');
  const fields=form.elements;
  const status=form.querySelector('[role=status]');
@@ -3269,6 +3270,8 @@ function openCalendarSeries(frame){
  const save=form.querySelector('[value=save]');
  const removeAll=form.querySelector('[value=delete-series-all]');
  const colorOnly=form.querySelector('[value=color]');
+ let chosenSymbol;
+ const showSeriesSymbol=bindCalendarSymbolPicker(frame,form.querySelector('[data-calendar-inline-symbol]'),'',key=>{chosenSymbol=key});
  fields.seriesColor.value=defaultSeriesColor;
  const peopleNames=frame.defaultView.wilkzeitCalendarSearch('', '').names;
  for(const name of peopleNames){
@@ -3302,6 +3305,8 @@ function openCalendarSeries(frame){
   fields.seriesColor.value=entry?window.wilkzeitSeriesColor(entry[6])||defaultSeriesColor:defaultSeriesColor;
   repeat.hidden=Boolean(entry);
   fields.scope.value='one';
+  chosenSymbol=undefined;
+  showSeriesSymbol(entry?.[10]??'');
   if(entry){
    fields.title.value=entry[1]??'';
    fields.type.value=entry[2]??'';
@@ -3335,7 +3340,7 @@ function openCalendarSeries(frame){
   const owner=calendarOwner;
   const token=accessToken;
   const values={
-   title:fields.title.value.trim(),type:fields.type.value.trim()||'Termin',
+   symbol:chosenSymbol,title:fields.title.value.trim(),type:fields.type.value.trim()||'Termin',
    date:fields.date.value,endDate:fields.endDate.value,startTime:fields.startTime.value,endTime:fields.endTime.value,
    people:[...form.querySelectorAll('[name=person]:checked')].map(box=>box.value)
   };
@@ -3380,7 +3385,7 @@ function openCalendarSeries(frame){
      const id=prefix+'51e5'+index.toString(16).padStart(8,'0');
      const entry=[values.people,values.title,values.type,date,values.startTime,values.endTime,id,owner,'open'];
      if(duration)entry.push(seriesDate(Date.parse(date)+duration));
-     return entry;
+     return values.symbol?writePlannerIcon('calendar',entry,values.symbol):entry;
     })];
    }
    if(!next){status.textContent='Der gewählte Termin ist nicht mehr verfügbar.';return}
@@ -4297,6 +4302,36 @@ function openCalendarLayoutMenu(frame,main){
  frame.defaultView.scrollTo(0,0);
  menu.querySelector('[data-calendar-menu-close]')?.focus({preventScroll:true});
 }
+function bindCalendarSymbolPicker(frame,symbolButton,initial,onChoose){
+ let symbol=initial;
+ function showSymbol(){
+  symbolButton.innerHTML=plannerIconSvg('calendar',symbol);
+  const caption=frame.createElement('span');
+  caption.textContent=plannerIcons.calendar[symbol]?.[0]??'Symbol wählen';
+  symbolButton.append(caption);
+ }
+ showSymbol();
+ symbolButton.onclick=()=>{
+  const dialog=frame.createElement('dialog');
+  dialog.dataset.plannerPicker='';
+  dialog.innerHTML='<header><h2>Symbol auswählen</h2><form method="dialog"><button class="secondary">Schließen</button></form></header><div class="planner-icon-grid"></div>';
+  for(const [key,[label]] of Object.entries({'':['Ohne Symbol'],...plannerIcons.calendar})){
+   const button=frame.createElement('button');
+   button.type='button';
+   button.setAttribute('aria-pressed',String(key===symbol));
+   button.innerHTML=plannerIconSvg('calendar',key);
+   const name=frame.createElement('span');
+   name.textContent=label;
+   button.append(name);
+   button.onclick=()=>{symbol=key;showSymbol();onChoose(key);dialog.close()};
+   dialog.querySelector('.planner-icon-grid').append(button);
+  }
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  frame.body.append(dialog);
+  dialog.showModal();
+ };
+ return value=>{symbol=value;showSymbol()};
+}
 function openCalendarEditor(frame,main,entry){
  if(entry&&entry[7]!==calendarOwner)return;
  const token=accessToken;
@@ -4341,33 +4376,7 @@ function openCalendarEditor(frame,main,entry){
  const save=form.querySelector('[type=submit]');
  save.textContent=entry?'Änderungen speichern':'Termin eintragen';
  let symbol=entry?.[10]??'';
- const symbolButton=form.querySelector('[data-calendar-inline-symbol]');
- function showSymbol(){
-  symbolButton.innerHTML=plannerIconSvg('calendar',symbol);
-  const caption=frame.createElement('span');
-  caption.textContent=plannerIcons.calendar[symbol]?.[0]??'Symbol wählen';
-  symbolButton.append(caption);
- }
- showSymbol();
- symbolButton.onclick=()=>{
-  const dialog=frame.createElement('dialog');
-  dialog.dataset.plannerPicker='';
-  dialog.innerHTML='<header><h2>Symbol auswählen</h2><form method="dialog"><button class="secondary">Schließen</button></form></header><div class="planner-icon-grid"></div>';
-  for(const [key,[label]] of Object.entries({'':['Ohne Symbol'],...plannerIcons.calendar})){
-   const button=frame.createElement('button');
-   button.type='button';
-   button.setAttribute('aria-pressed',String(key===symbol));
-   button.innerHTML=plannerIconSvg('calendar',key);
-   const name=frame.createElement('span');
-   name.textContent=label;
-   button.append(name);
-   button.onclick=()=>{symbol=key;showSymbol();dialog.close()};
-   dialog.querySelector('.planner-icon-grid').append(button);
-  }
-  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
-  frame.body.append(dialog);
-  dialog.showModal();
- };
+ bindCalendarSymbolPicker(frame,form.querySelector('[data-calendar-inline-symbol]'),symbol,key=>{symbol=key});
  const filePicker=form.querySelector('input[type=file]');
  const photo=form.querySelector('[data-calendar-photo]');
  photo.onclick=()=>filePicker.click();
