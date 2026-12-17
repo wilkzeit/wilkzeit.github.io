@@ -1355,6 +1355,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ '17. Dezember 2026 · Im Einkaufsplan lassen sich abgearbeitete Geschäfte für die Kassenbuchung auswählen.',
  '17. Dezember 2026 · Monatsfinanzen mit Monatssaldo und einer Buchungsliste. Buchungen lassen sich im Drei-Punkte-Menü bearbeiten.',
  '17. Dezember 2026 · Finanzen auf die Grundfunktionen in Monat, Fix & Sparen und Einkaufsplan vereinfacht.',
  '17. Dezember 2026 · Die App-Oberfläche bleibt beim Zoomen in Originalgröße. Terminlöschungen haben einen eigenen Bestätigungsdialog.',
@@ -2607,6 +2608,21 @@ function readInStoreItems(frame){
   }).filter(item=>item.name);
  });
 }
+function completedShoppingStores(items){
+ const complete=new Map();
+ for(const item of items)complete.set(item.store,(complete.get(item.store)??true)&&item.checked);
+ return [...complete].filter(([,checked])=>checked).map(([store])=>store);
+}
+function rememberCompletedShoppingStores(items){
+ if(!items.length||!calendarOwner)return;
+ const day=financeToday();
+ const current=readWilkzeitDeviceData('completedShoppingStores');
+ const observed=new Set(items.map(item=>item.store));
+ const next=[...new Set([...current.filter(item=>item.day===day&&!observed.has(item.store)).map(item=>item.store),...completedShoppingStores(items)])].sort().map(store=>({store,day}));
+ if(JSON.stringify(current)!==JSON.stringify(next)){
+  try{saveWilkzeitDeviceData('completedShoppingStores',next)}catch{}
+ }
+}
 function refreshInStore(frame,state){
  if(!state.dialog.open)return;
  const items=readInStoreItems(frame);
@@ -2988,6 +3004,7 @@ function arrangeShoppingScreen(frame){
   }
  }
  const entries=readInStoreItems(frame);
+ rememberCompletedShoppingStores(entries);
  const stores=[...new Set([...entries.map(entry=>entry.store),...shoppingExtraStores()])];
  const {filter,completed}=state;
  const pickerLabel=form.querySelector('[data-shopping-category-picker] > summary');
@@ -4906,6 +4923,7 @@ async function financeShoppingSources(state){
  if(!state.root.isConnected||token!==accessToken||state.tab!==2)return;
  const items=Array.isArray(shopping)?shopping:[];
  state.shoppingStores=[...new Set(items.filter(item=>item?.title&&typeof item.store==='string'&&item.store.trim()&&!item.checked&&!item.done).map(item=>item.store.trim()))];
+ state.completedStores=completedShoppingStores(items.filter(item=>item?.title&&typeof item.store==='string'&&item.store.trim()).map(item=>({store:item.store.trim(),checked:item.checked===true||item.done===true})));
  if(!state.root.querySelector('dialog[open]'))financeRender(state);
 }
 function financePlan(state){
@@ -4975,6 +4993,13 @@ function financeRender(state){
 function financeEscape(value){
  return String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 }
+function financeReceiptChoices(state){
+ const day=financeToday();
+ const complete=new Set([...(state.completedStores??[]),...readWilkzeitDeviceData('completedShoppingStores').filter(item=>item.day===day).map(item=>item.store)]);
+ const planned=new Set([...(state.shoppingStores??[]),...state.plan.filter(item=>item.kind==='estimate'&&item.date===state.shoppingWeek).map(item=>item.name)]);
+ for(const name of complete)planned.delete(name);
+ return {complete:[...complete],planned:[...planned]};
+}
 function financeDialog(state,action,key){
  const {root,frame}=state;
  const editIndex=action==='editBooking'?Number(key):-1;
@@ -4993,11 +5018,20 @@ function financeDialog(state,action,key){
  const dialog=frame.createElement('dialog');
  const esc=financeEscape;
  const field=(label,name,value='',type='text',extra='',required=true)=>'<label>'+label+'<input name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+extra+(required?' required':'')+'></label>';
+ const isReceipt=action==='receipt';
+ const receiptReference=isReceipt?crypto.randomUUID():null;
  const amount=(label,name,cents)=>field(label,name,cents==null?'':cents/100,'number','min="0" step="0.01" inputmode="decimal"');
  const date=(label,value)=>field(label,'date',value,'date');
  let fields='';
  if(booking){
   fields=field('Bezeichnung','name',originalBooking?.[0]??item?.name??(action==='receipt'?'Einkauf':''))+amount('Betrag in Euro','amount',originalBooking?financeCents(originalBooking[2]):item?.amount);
+  if(isReceipt){
+   const {complete,planned}=financeReceiptChoices(state);
+   const options=stores=>stores.map(name=>'<option value="'+esc(name)+'">'+esc(name)+'</option>').join('');
+   fields='<label>Geschäft<select name="receiptStore"><option value="">Geschäft wählen oder manuell eingeben</option>'+
+    (complete.length?'<optgroup label="Abgearbeitete Geschäfte">'+options(complete)+'</optgroup>':'')+
+    (planned.length?'<optgroup label="Geplante Geschäfte">'+options(planned)+'</optgroup>':'')+'</select></label>'+fields;
+  }
   fields+=originalBooking?field('Datum','date',originalBooking[3]??'','date','',Boolean(originalBooking[3])):date('Datum',action==='pay'?(item?.date??financeToday()):financeToday());
   const types=action==='booking'||originalBooking?['Ausgabe','Einnahme']:['Ausgabe'];
   const categories=[...new Set([...financeCategories,'Wohnen','Einkauf','Einkommen','Sonstige Einnahmen',...(category?[category]:[])])];
@@ -5008,6 +5042,12 @@ function financeDialog(state,action,key){
  dialog.innerHTML='<form><h2>'+esc(titles[action])+'</h2>'+fields+'<p class="fin-muted" role="status"></p><div class="fin-row"><button type="button" class="fin-button" data-fin-cancel>Abbrechen</button><button type="submit" class="fin-button fin-primary">'+(booking&&!originalBooking?'Buchung bestätigen':'Speichern')+'</button></div></form>';
  root.append(dialog);
  const form=dialog.querySelector('form');
+ if(isReceipt){
+  form.elements.receiptStore.addEventListener('change',()=>{
+   form.elements.name.value=form.elements.receiptStore.value||'Einkauf';
+   form.elements.amount.focus();
+  });
+ }
  const status=dialog.querySelector('[role=status]');
  const submit=form.querySelector('[type=submit]');
  const cancel=form.querySelector('[data-fin-cancel]');
@@ -5025,7 +5065,7 @@ function financeDialog(state,action,key){
    if(booking){
     const token=state.token;
     if(token!==accessToken)throw Error('Bitte erneut anmelden.');
-    const reference=action==='pay'?item.reference:crypto.randomUUID();
+    const reference=action==='pay'?item.reference:receiptReference??crypto.randomUUID();
     const row=[values.name.trim(),values.type,financeCents(values.amount)/100,values.date,values.category,reference];
     for(let attempt=0;attempt<3;attempt++){
      const latest=await financeLedger(token);
