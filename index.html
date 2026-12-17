@@ -860,7 +860,9 @@ html[data-theme=dark] [data-finance-dashboard]{--fin-ink:#f6efff;--fin-purple:#d
 [data-finance-dashboard] .fin-card{border:1px solid var(--fin-border);border-radius:17px;padding:clamp(12px,3.55vw,24px);background:var(--fin-card);margin:0 0 11px}
 [data-finance-dashboard] .fin-muted{color:var(--fin-muted);font-size:clamp(11px,3vw,16px)}
 [data-finance-dashboard] .fin-divider{border-top:1px solid var(--fin-border);padding-top:6px;margin-top:9px}
-[data-finance-dashboard] dialog [data-fin-delete]{margin-inline-end:auto}
+[data-finance-dashboard] .fin-booking-type{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px}
+[data-finance-dashboard] .fin-booking-type [aria-pressed=true]{color:white;background:linear-gradient(140deg,#7043b4,#4d3189);border-color:transparent}
+[data-finance-dashboard] .fin-booking-menu button{display:block;width:100%;text-align:left}
 [data-finance-dashboard] dialog .fin-row{flex-wrap:wrap}
 [data-finance-dashboard] .fin-row strong:last-child{white-space:nowrap}
 [data-finance-dashboard] .fin-good{color:var(--fin-good)}
@@ -4978,7 +4980,7 @@ function financeRender(state){
    const date=row[3]?new Date(row[3]+'T12:00:00Z'):null;
    const label=date&&!Number.isNaN(date.getTime())?financeDate.format(date):'Ohne Datum';
    const expense=row[1]==='Ausgabe';
-   return '<div class="fin-booking-row"><div class="fin-grow"><strong>'+esc(row[0])+'</strong><span class="fin-muted">'+esc(label)+' · '+esc(row[4]||'Ohne Kategorie')+'</span></div><strong class="'+(expense?'fin-bad':'fin-good')+'">'+signedFinanceEuro((expense?-1:1)*financeCents(row[2]))+'</strong><details class="fin-booking-menu"><summary aria-label="Aktionen für '+esc(row[0])+'">⋯</summary><div>'+button('Bearbeiten','editBooking:'+index)+'</div></details></div>';
+   return '<div class="fin-booking-row"><div class="fin-grow"><strong>'+esc(row[0])+'</strong><span class="fin-muted">'+esc(label)+' · '+esc(row[4]||'Ohne Kategorie')+'</span></div><strong class="'+(expense?'fin-bad':'fin-good')+'">'+signedFinanceEuro((expense?-1:1)*financeCents(row[2]))+'</strong><details class="fin-booking-menu"><summary aria-label="Aktionen für '+esc(row[0])+'">⋯</summary><div>'+button('Bearbeiten','editBooking:'+index)+button('Löschen','deleteBooking:'+index,'fin-bad')+'</div></details></div>';
   }).join(''):'<p class="fin-muted">Keine Buchungen in diesem Monat.</p>')+'</section>';
  }else if(tab===1){
   content='<section class="fin-card"><h2 class="fin-row"><button type="button" class="fin-link" data-fin-action="fixed" aria-label="Fixkosten hinzufügen">Noch fällig</button><span class="fin-bad">'+financeEuro(fixed)+'</span></h2>'+ (dates.length?dates.map(item=>{
@@ -5004,9 +5006,11 @@ function financeReceiptChoices(state){
 }
 function financeDialog(state,action,key){
  const {root,frame}=state;
- const editIndex=action==='editBooking'?Number(key):-1;
+ const deleting=action==='deleteBooking';
+ const editing=action==='editBooking';
+ const editIndex=editing||deleting?Number(key):-1;
  const originalBooking=state.entries[editIndex];
- if(action==='editBooking'&&!Array.isArray(originalBooking))return;
+ if((editing||deleting)&&!Array.isArray(originalBooking))return;
  const originalSignature=JSON.stringify(originalBooking);
  const identical=originalBooking?state.entries.map((row,index)=>JSON.stringify(row)===originalSignature?index:-1).filter(index=>index!==-1):[];
 
@@ -5015,8 +5019,8 @@ function financeDialog(state,action,key){
  const store=action==='storeEstimate'?state.shoppingStores?.[Number(key)]:'';
  if(action==='storeEstimate')action='estimate';
  const category=originalBooking?.[4]??(action==='receipt'?'Lebensmittel':'');
- const booking=['booking','receipt','pay','editBooking'].includes(action);
- const titles={editBooking:'Buchung bearbeiten',booking:'Neue Buchung',receipt:'Kassenbetrag eintragen',pay:'Als bezahlt buchen',fixed:'Fixkosten hinzufügen',goal:'Sparziel',estimate:'Schätzpreis eintragen'};
+ const booking=['booking','receipt','pay','editBooking','deleteBooking'].includes(action);
+ const titles={deleteBooking:'Buchung löschen',editBooking:'Buchung bearbeiten',booking:'Neue Buchung',receipt:'Kassenbetrag eintragen',pay:'Als bezahlt buchen',fixed:'Fixkosten hinzufügen',goal:'Sparziel',estimate:'Schätzpreis eintragen'};
  const dialog=frame.createElement('dialog');
  const esc=financeEscape;
  const field=(label,name,value='',type='text',extra='',required=true)=>'<label>'+label+'<input name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+extra+(required?' required':'')+'></label>';
@@ -5024,9 +5028,21 @@ function financeDialog(state,action,key){
  const receiptReference=isReceipt?crypto.randomUUID():null;
  const amount=(label,name,cents)=>field(label,name,cents==null?'':cents/100,'number','min="0" step="0.01" inputmode="decimal"');
  const date=(label,value)=>field(label,'date',value,'date');
+ const standardBooking=editing||action==='booking';
+ const initialType=originalBooking?.[1]==='Einnahme'?'Einnahme':'Ausgabe';
+ const categoryOptions=(type,selected)=>[...new Set([
+  ...(type==='Einnahme'?['Einkommen','Sonstige Einnahmen']:[...financeCategories,'Wohnen','Einkauf']),
+  ...(type===initialType&&category?[category]:[])
+ ])].map(value=>'<option value="'+esc(value)+'"'+(value===selected?' selected':'')+'>'+esc(value)+'</option>').join('');
  let fields='';
- if(booking){
+ if(deleting){
+  fields='<p>„'+esc(originalBooking[0])+'“ wirklich löschen?</p>';
+ }else if(booking){
   fields=field('Bezeichnung','name',originalBooking?.[0]??item?.name??(action==='receipt'?'Einkauf':''))+amount('Betrag in Euro','amount',originalBooking?financeCents(originalBooking[2]):item?.amount);
+  if(standardBooking){
+   fields='<div class="fin-booking-type" role="group" aria-label="Buchungsart">'+['Ausgabe','Einnahme'].map(type=>'<button type="button" class="fin-button" data-fin-type="'+type+'" aria-pressed="'+(type===initialType)+'">'+type+'</button>').join('')+'</div><input type="hidden" name="type" value="'+initialType+'">'+
+    field('Bezeichnung','name',originalBooking?.[0]??'')+field('Betrag in Euro','amount',originalBooking?financeEuro(financeCents(originalBooking[2])):'','text','inputmode="decimal"');
+  }
   if(isReceipt){
    const {complete,planned}=financeReceiptChoices(state);
    const options=stores=>stores.map(name=>'<option value="'+esc(name)+'">'+esc(name)+'</option>').join('');
@@ -5034,14 +5050,16 @@ function financeDialog(state,action,key){
     (complete.length?'<optgroup label="Abgearbeitete Geschäfte">'+options(complete)+'</optgroup>':'')+
     (planned.length?'<optgroup label="Geplante Geschäfte">'+options(planned)+'</optgroup>':'')+'</select></label>'+fields;
   }
-  fields+=originalBooking?field('Datum','date',originalBooking[3]??'','date','',Boolean(originalBooking[3])):date('Datum',action==='pay'?(item?.date??financeToday()):financeToday());
-  const types=action==='booking'||originalBooking?['Ausgabe','Einnahme']:['Ausgabe'];
-  const categories=[...new Set([...financeCategories,'Wohnen','Einkauf','Einkommen','Sonstige Einnahmen',...(category?[category]:[])])];
-  fields+='<label>Art<select name="type">'+types.map(value=>'<option '+(value===originalBooking?.[1]?'selected':'')+'>'+value+'</option>').join('')+'</select></label><label>Kategorie<select name="category"><option value="">Ohne Kategorie</option>'+categories.map(value=>'<option '+(value===category?'selected':'')+'>'+esc(value)+'</option>').join('')+'</select></label>';
+  const today=financeToday();
+  const bookingDate=action==='pay'?(item?.date??today):action==='booking'&&state.month!==today.slice(0,7)?'':today;
+  fields+=originalBooking?field(originalBooking[3]?'Datum':'Datum <small data-fin-no-date>· Kein Datum hinterlegt</small>','date',originalBooking[3]??'','date','',Boolean(originalBooking[3])):date('Datum',bookingDate);
+  if(!standardBooking)fields+='<input type="hidden" name="type" value="Ausgabe">';
+  fields+='<label>Kategorie<select name="category"><option value="">Ohne Kategorie</option>'+categoryOptions(initialType,category)+'</select></label>';
  }else if(action==='fixed')fields=field('Bezeichnung','name')+amount('Betrag in Euro','amount')+date('Erste Fälligkeit',financeToday())+'<label>Wiederholung<select name="interval"><option value="1">Monatlich</option><option value="3">Vierteljährlich</option><option value="12">Jährlich</option></select></label>';
  else if(action==='goal')fields=field('Sparziel','name',item?.name)+amount('Zielbetrag in Euro','target',item?.target)+amount('Bereits gespart in Euro','saved',item?.saved??0)+date('Zieldatum',item?.date??financeToday());
  else fields=field('Geschäft','name',item?.name??store)+amount('Schätzpreis in Euro','amount',item?.amount)+'<label>Notiz<input name="note" value="'+esc(item?.note)+'"></label>';
- dialog.innerHTML='<form><h2>'+esc(titles[action])+'</h2>'+fields+'<p class="fin-muted" role="status"></p><div class="fin-row"><button type="button" class="fin-button" data-fin-cancel>Abbrechen</button>'+ (originalBooking?'<button type="button" class="fin-button fin-bad" data-fin-delete>Löschen</button>':'')+'<button type="submit" class="fin-button fin-primary">'+(booking&&!originalBooking?'Buchung bestätigen':'Speichern')+'</button></div></form>';
+ const submitLabel=deleting?'Löschen':standardBooking?'Speichern':booking?'Buchung bestätigen':'Speichern';
+ dialog.innerHTML='<form><h2>'+esc(titles[action])+'</h2>'+fields+'<p class="fin-muted" role="status"></p><div class="fin-row"><button type="button" class="fin-button" data-fin-cancel autofocus>Abbrechen</button><button type="submit" class="fin-button '+(deleting?'fin-bad':'fin-primary')+'">'+submitLabel+'</button></div></form>';
  root.append(dialog);
  const form=dialog.querySelector('form');
  if(isReceipt){
@@ -5053,31 +5071,50 @@ function financeDialog(state,action,key){
  const status=dialog.querySelector('[role=status]');
  const submit=form.querySelector('[type=submit]');
  const cancel=form.querySelector('[data-fin-cancel]');
- const remove=form.querySelector('[data-fin-delete]');
- if(remove)remove.onclick=()=>{
-  if(frame.defaultView.confirm('Diese Buchung wirklich löschen?'))void saveBookingChange(true);
+ const parseAmount=value=>{
+  const normalized=value.trim().replace(/\s|€/g,'');
+  const decimal=normalized.includes(',')?normalized.replace(/\./g,'').replace(',','.'):normalized;
+  return /^\d+(?:\.\d{1,2})?$/.test(decimal)?financeCents(decimal):0;
  };
+ if(standardBooking){
+  const buttons=form.querySelectorAll('[data-fin-type]');
+  const choices=form.elements.category;
+  buttons.forEach(button=>button.onclick=()=>{
+   const type=button.dataset.finType;
+   if(form.elements.type.value===type)return;
+   form.elements.type.value=type;
+   buttons.forEach(option=>option.setAttribute('aria-pressed',String(option===button)));
+   const selected=choices.value;
+   choices.innerHTML='<option value="">Ohne Kategorie</option>'+categoryOptions(type,selected);
+  });
+  form.elements.amount.onblur=()=>{
+   const cents=parseAmount(form.elements.amount.value);
+   if(cents>0)form.elements.amount.value=financeEuro(cents);
+  };
+  const noDate=form.querySelector('[data-fin-no-date]');
+  if(noDate)form.elements.date.onchange=()=>{noDate.hidden=Boolean(form.elements.date.value)};
+ }
  cancel.onclick=()=>dialog.close();
  dialog.addEventListener('cancel',event=>{if(submit.disabled)event.preventDefault()});
  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
  form.onsubmit=async event=>{
   event.preventDefault();
-  void saveBookingChange(false);
+  void saveBookingChange();
  };
- async function saveBookingChange(deleting){
+ async function saveBookingChange(){
   if(submit.disabled)return;
   const values=Object.fromEntries(new frame.defaultView.FormData(form));
   if(!deleting&&'name' in values&&!values.name.trim()){status.textContent='Bitte gib eine Bezeichnung ein.';return}
-  if(!deleting&&(booking||action==='fixed')&&financeCents(values.amount)<=0){status.textContent='Bitte gib einen Betrag größer als 0 ein.';return}
+  const cents=standardBooking?parseAmount(values.amount):financeCents(values.amount);
+  if(!deleting&&(booking||action==='fixed')&&cents<=0){status.textContent='Bitte gib einen Betrag größer als 0 ein.';return}
   if(action==='goal'&&financeCents(values.target)<=0){status.textContent='Bitte gib einen Zielbetrag größer als 0 ein.';return}
   submit.disabled=cancel.disabled=true;
-  if(remove)remove.disabled=true;
   try{
    if(booking){
     const token=state.token;
     if(token!==accessToken)throw Error('Bitte erneut anmelden.');
     const reference=action==='pay'?item.reference:receiptReference??crypto.randomUUID();
-    const row=[values.name.trim(),values.type,financeCents(values.amount)/100,values.date,values.category,reference];
+    const row=deleting?null:[values.name.trim(),values.type,cents/100,values.date||(originalBooking?.[3]??''),values.category,reference];
     for(let attempt=0;attempt<3;attempt++){
      const latest=await financeLedger(token);
      const entries=Array.isArray(latest.payload)?latest.payload:[];
@@ -5110,7 +5147,6 @@ function financeDialog(state,action,key){
   }catch(error){
    status.textContent=error.message||(deleting?'Löschen fehlgeschlagen.':'Speichern fehlgeschlagen.');
    submit.disabled=cancel.disabled=false;
-   if(remove)remove.disabled=false;
   }
  }
  dialog.showModal();
