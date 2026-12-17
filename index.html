@@ -4159,12 +4159,14 @@ async function openPlannerIcons(frame,section){
   finally{form.inert=false}
  };
 }
+const plannerSymbolMarkup=new WeakMap();
 function putPlannerSymbol(title,svg){
  const current=title.querySelector(':scope > [data-planner-mark]');
- if(current?.innerHTML===svg||!current&&!svg)return;
  if(!svg){current?.remove();return}
+ if(current&&plannerSymbolMarkup.get(current)===svg)return;
  const mark=current??title.ownerDocument.createElement('span');
  mark.dataset.plannerMark='';
+ plannerSymbolMarkup.set(mark,svg);
  mark.innerHTML=svg;
  if(!current)title.prepend(mark);
 }
@@ -4975,6 +4977,15 @@ function installFinanceDashboard(frame){
   financeRender(state);
  });
 }
+const pendingFamilyUpdates=new WeakSet();
+function scheduleFamilyUpdate(frame){
+ if(pendingFamilyUpdates.has(frame))return;
+ pendingFamilyUpdates.add(frame);
+ requestAnimationFrame(()=>{
+  pendingFamilyUpdates.delete(frame);
+  if(frame===familyApp.contentDocument)drawOnlineRings();
+ });
+}
 function drawOnlineRings(){
  syncProfilePush();
  const frame=familyApp.contentDocument;
@@ -5230,7 +5241,7 @@ body dialog>video[autoplay][playsinline]+p[role=status]{
 body dialog>video[autoplay][playsinline]+p[role=status]:empty{display:none}
 `;
  frame.head.append(style);
- profileObserver=new MutationObserver(drawOnlineRings);
+ profileObserver=new MutationObserver(()=>scheduleFamilyUpdate(frame));
  profileObserver.observe(frame.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open','aria-current']});
  installFamilyChatWindow(frame);
  restoreFamilyTab(frame);
@@ -5276,7 +5287,7 @@ window.wilkzeitData=async function(area,payload){
  if(token===accessToken&&area==='section'&&Object.hasOwn(plannerIcons,payload?.p_section)){
   rememberPlannerItems(payload.p_section,result);
   const frame=familyApp.contentDocument;
-  if(frame)installPlannerIcons(frame);
+  if(frame)scheduleFamilyUpdate(frame);
  }
  if(token===accessToken&&area==='section'&&payload?.p_section==='meals'&&Number.isInteger(result?.revision)&&result.revision>=mealAnchorRevision&&/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(result.payload?.anchor??'')){
   mealAnchorRevision=result.revision;
