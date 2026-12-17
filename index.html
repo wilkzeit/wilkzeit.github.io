@@ -860,6 +860,8 @@ html[data-theme=dark] [data-finance-dashboard]{--fin-ink:#f6efff;--fin-purple:#d
 [data-finance-dashboard] .fin-card{border:1px solid var(--fin-border);border-radius:17px;padding:clamp(12px,3.55vw,24px);background:var(--fin-card);margin:0 0 11px}
 [data-finance-dashboard] .fin-muted{color:var(--fin-muted);font-size:clamp(11px,3vw,16px)}
 [data-finance-dashboard] .fin-divider{border-top:1px solid var(--fin-border);padding-top:6px;margin-top:9px}
+[data-finance-dashboard] dialog [data-fin-delete]{margin-inline-end:auto}
+[data-finance-dashboard] dialog .fin-row{flex-wrap:wrap}
 [data-finance-dashboard] .fin-row strong:last-child{white-space:nowrap}
 [data-finance-dashboard] .fin-good{color:var(--fin-good)}
 [data-finance-dashboard] .fin-bad{color:var(--fin-bad)}
@@ -5039,7 +5041,7 @@ function financeDialog(state,action,key){
  }else if(action==='fixed')fields=field('Bezeichnung','name')+amount('Betrag in Euro','amount')+date('Erste Fälligkeit',financeToday())+'<label>Wiederholung<select name="interval"><option value="1">Monatlich</option><option value="3">Vierteljährlich</option><option value="12">Jährlich</option></select></label>';
  else if(action==='goal')fields=field('Sparziel','name',item?.name)+amount('Zielbetrag in Euro','target',item?.target)+amount('Bereits gespart in Euro','saved',item?.saved??0)+date('Zieldatum',item?.date??financeToday());
  else fields=field('Geschäft','name',item?.name??store)+amount('Schätzpreis in Euro','amount',item?.amount)+'<label>Notiz<input name="note" value="'+esc(item?.note)+'"></label>';
- dialog.innerHTML='<form><h2>'+esc(titles[action])+'</h2>'+fields+'<p class="fin-muted" role="status"></p><div class="fin-row"><button type="button" class="fin-button" data-fin-cancel>Abbrechen</button><button type="submit" class="fin-button fin-primary">'+(booking&&!originalBooking?'Buchung bestätigen':'Speichern')+'</button></div></form>';
+ dialog.innerHTML='<form><h2>'+esc(titles[action])+'</h2>'+fields+'<p class="fin-muted" role="status"></p><div class="fin-row"><button type="button" class="fin-button" data-fin-cancel>Abbrechen</button>'+ (originalBooking?'<button type="button" class="fin-button fin-bad" data-fin-delete>Löschen</button>':'')+'<button type="submit" class="fin-button fin-primary">'+(booking&&!originalBooking?'Buchung bestätigen':'Speichern')+'</button></div></form>';
  root.append(dialog);
  const form=dialog.querySelector('form');
  if(isReceipt){
@@ -5051,16 +5053,25 @@ function financeDialog(state,action,key){
  const status=dialog.querySelector('[role=status]');
  const submit=form.querySelector('[type=submit]');
  const cancel=form.querySelector('[data-fin-cancel]');
+ const remove=form.querySelector('[data-fin-delete]');
+ if(remove)remove.onclick=()=>{
+  if(frame.defaultView.confirm('Diese Buchung wirklich löschen?'))void saveBookingChange(true);
+ };
  cancel.onclick=()=>dialog.close();
  dialog.addEventListener('cancel',event=>{if(submit.disabled)event.preventDefault()});
  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
  form.onsubmit=async event=>{
   event.preventDefault();
+  void saveBookingChange(false);
+ };
+ async function saveBookingChange(deleting){
+  if(submit.disabled)return;
   const values=Object.fromEntries(new frame.defaultView.FormData(form));
-  if('name' in values&&!values.name.trim()){status.textContent='Bitte gib eine Bezeichnung ein.';return}
-  if((booking||action==='fixed')&&financeCents(values.amount)<=0){status.textContent='Bitte gib einen Betrag größer als 0 ein.';return}
+  if(!deleting&&'name' in values&&!values.name.trim()){status.textContent='Bitte gib eine Bezeichnung ein.';return}
+  if(!deleting&&(booking||action==='fixed')&&financeCents(values.amount)<=0){status.textContent='Bitte gib einen Betrag größer als 0 ein.';return}
   if(action==='goal'&&financeCents(values.target)<=0){status.textContent='Bitte gib einen Zielbetrag größer als 0 ein.';return}
   submit.disabled=cancel.disabled=true;
+  if(remove)remove.disabled=true;
   try{
    if(booking){
     const token=state.token;
@@ -5075,13 +5086,14 @@ function financeDialog(state,action,key){
      const next=entries.slice();
      if(originalBooking){
       const index=financeBookingIndex(entries,originalBooking,identical.indexOf(editIndex),identical.length);
-      next[index]=[...row.slice(0,5),...entries[index].slice(5)];
+      if(deleting)next.splice(index,1);
+      else next[index]=[...row.slice(0,5),...entries[index].slice(5)];
      }else next.push(row);
      const result=await financeLedger(token,latest.revision,next);
      if(!result.conflict){state.entries=Array.isArray(result.payload)?result.payload:next;break}
      if(attempt===2)throw Error('Die Buchungsliste wurde parallel geändert. Bitte versuche es erneut.');
     }
-    if(values.date)state.month=values.date.slice(0,7);
+    if(!deleting&&values.date)state.month=values.date.slice(0,7);
    }else{
     const original=item;
     const entry={id:original?.id??crypto.randomUUID(),kind:action,name:category||values.name.trim()};
@@ -5095,8 +5107,12 @@ function financeDialog(state,action,key){
    }
    dialog.close();
    financeRender(state);
-  }catch(error){status.textContent=error.message||'Speichern fehlgeschlagen.';submit.disabled=cancel.disabled=false}
- };
+  }catch(error){
+   status.textContent=error.message||(deleting?'Löschen fehlgeschlagen.':'Speichern fehlgeschlagen.');
+   submit.disabled=cancel.disabled=false;
+   if(remove)remove.disabled=false;
+  }
+ }
  dialog.showModal();
 }
 function installFinanceDashboard(frame){
