@@ -926,6 +926,7 @@ html[data-theme=dark] [data-finance-view=fixed] .fin-due-total{color:#ffd198}
 [data-finance-view=month] .fin-chart-ring svg{display:block;width:100%;height:auto;overflow:visible}
 [data-finance-view=month] .fin-chart-ring circle[data-fin-action]{cursor:pointer}
 [data-finance-view=month] .fin-chart-ring circle[data-fin-action]:focus-visible{outline:none;stroke-width:6}
+[data-finance-view=month] .fin-chart-estimate{border-top:1px solid var(--fin-border);padding-top:8px;margin-top:12px}
 [data-finance-view=month] .fin-chart-total{position:absolute;text-align:center;pointer-events:none}
 [data-finance-view=month] .fin-chart-total strong{display:block;font-size:clamp(16px,5vw,25px)}
 [data-finance-view=month] .fin-chart-list{display:grid;gap:4px}
@@ -4991,11 +4992,10 @@ function financeExpenseCategories(rows){
  }
  return [...totals].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'de'));
 }
-function financeExpenseChart(categories,selected){
+function financeExpenseChart(categories,selected,estimate){
  const total=categories.reduce((sum,[,cents])=>sum+cents,0);
  const heading='<section class="fin-card" aria-label="Ausgaben nach Kategorie"><h2>Ausgaben nach Kategorie</h2>';
- if(!total)return heading+'<p class="fin-muted">Keine Ausgaben in diesem Monat.</p></section>';
- const colors=['#7043b4','#216d58','#2864a0','#a15222','#a63367','#677528','#885333','#5c6276'];
+ const colors=['#216d58','#2864a0','#a15222','#a63367','#7043b4','#677528','#885333','#5c6276'];
  const percent=new Intl.NumberFormat('de-DE',{style:'percent',maximumFractionDigits:1});
  let offset=0;
  const segments=[];
@@ -5013,7 +5013,9 @@ function financeExpenseChart(categories,selected){
   options.push('<button type="button" class="fin-button fin-chart-option" data-fin-action="'+action+'" aria-label="'+label+'" aria-pressed="'+active+'"><span class="fin-chart-dot" style="background:'+color+'"></span><span>'+financeEscape(name)+'</span><strong>'+value+'</strong><span class="fin-muted">'+share+'</span></button>');
   offset+=length;
  });
- return heading+'<div class="fin-chart-ring"><svg viewBox="0 0 40 40" aria-hidden="true">'+segments.join('')+'</svg><div class="fin-chart-total"><strong>'+financeEuro(total)+'</strong><span class="fin-muted">Ausgaben</span></div></div><div class="fin-chart-list">'+options.join('')+'</div></section>';
+ const ring=segments.join('')||'<circle cx="20" cy="20" r="15.9155" fill="none" stroke="var(--fin-border)" stroke-width=".65"/>';
+ const planned=estimate>0?'<p class="fin-row fin-chart-estimate"><span class="fin-muted">Vorläufige Einkaufssumme</span><strong>ca. '+financeEuro(estimate)+'</strong></p>':'';
+ return heading+'<div class="fin-chart-ring"><svg viewBox="0 0 40 40" aria-hidden="true">'+ring+'</svg><div class="fin-chart-total"><strong>'+financeEuro(total)+'</strong><span class="fin-muted">Gebuchte Ausgaben</span></div></div><div class="fin-chart-list">'+options.join('')+'</div>'+planned+'</section>';
 }
 function financeRender(state){
  const {root,month,tab}=state;
@@ -5024,7 +5026,9 @@ function financeRender(state){
  const expense=rows.filter(row=>row[1]==='Ausgabe').reduce((n,row)=>n+financeCents(row[2]),0);
  const {dates,goals}=financePlan(state);
  const fixed=dates.reduce((total,row)=>total+row.amount,0);
- const estimates=state.plan.filter(row=>row.kind==='estimate'&&row.date===state.shoppingWeek);
+ const shoppingEstimates=state.plan.filter(row=>row.kind==='estimate');
+ const estimates=shoppingEstimates.filter(row=>row.date===state.shoppingWeek);
+ const monthEstimate=shoppingEstimates.filter(row=>row.date?.slice(0,7)===month).reduce((total,row)=>total+row.amount,0);
  const unpricedStores=(state.shoppingStores??[]).map((name,index)=>({name,index})).filter(store=>!estimates.some(row=>row.name.toLowerCase()===store.name.toLowerCase()));
  const estimate=estimates.reduce((total,row)=>total+row.amount,0);
  const button=(label,action,style='')=>'<button type="button" class="fin-button '+style+'" data-fin-action="'+action+'">'+label+'</button>';
@@ -5041,7 +5045,10 @@ function financeRender(state){
   const categories=financeExpenseCategories(rows);
   state.chartCategories=categories;
   const selected=categories.some(([name])=>name===state.chartCategory)?state.chartCategory:null;
-  content+=financeExpenseChart(categories,selected);
+  if(monthEstimate>0){
+   content=content.replace(/<\/section>$/,line('Vorläufige Einkaufssumme','ca. '+financeEuro(monthEstimate),'fin-purple')+'</section>');
+  }
+  content+=financeExpenseChart(categories,selected,monthEstimate);
   const bookingRows=state.entries.map((row,index)=>({row,index})).filter(({row})=>rows.includes(row)&&(!selected||row[1]==='Ausgabe'&&String(row[4]||'Ohne Kategorie')===selected)).sort((a,b)=>String(b.row[3]??'').localeCompare(String(a.row[3]??''))||b.index-a.index);
   content+='<div class="fin-row"><h2 class="fin-booking-heading">Buchungen'+(selected?' · '+esc(selected):'')+'</h2>'+(selected?button('Alle anzeigen','chart:reset'):'')+'</div><section class="fin-card fin-bookings" aria-label="Buchungen">'+(bookingRows.length?bookingRows.map(({row,index})=>{
    const date=row[3]?new Date(row[3]+'T12:00:00Z'):null;
@@ -5079,7 +5086,13 @@ function financeRender(state){
  }else{
   content+='<section class="fin-card"><h2>Einkäufe planen</h2>'+line('Geschätzte Gesamtkosten',financeEuro(estimate))+''+estimates.map(item=>'<button type="button" class="fin-entry fin-row fin-link" data-fin-action="estimate:'+esc(item.id)+'"><span><strong>'+esc(item.name)+'</strong><span class="fin-muted">'+esc(item.note)+'</span></span><strong>ca. '+financeEuro(item.amount)+'</strong></button>').join('')+unpricedStores.map(store=>'<button type="button" class="fin-entry fin-row fin-link" data-fin-action="storeEstimate:'+store.index+'"><strong>'+esc(store.name)+'</strong><span class="fin-muted">Schätzpreis eintragen</span></button>').join('')+'<p class="fin-muted"><button type="button" class="fin-link" data-fin-action="estimate">Schätzpreise könnt ihr selbst eintragen.</button></p><p class="fin-muted">Erst den Kassenbetrag bestätigen, dann buchen.</p>'+button('Kassenbetrag eintragen','receipt','fin-wide fin-primary')+'</section>';
  }
- root.innerHTML='<div class="fin-head"><h1>Finanzen</h1>'+(tab===1?button('+ Fixkosten','fixed','fin-primary'):button('+ Buchung','booking','fin-primary'))+'</div><div class="fin-tabs" role="group" aria-label="Finanzansicht">'+financeTabs.map((name,index)=>'<button type="button" class="fin-button" data-fin-action="tab:'+index+'" aria-pressed="'+(index===tab)+'">'+name+'</button>').join('')+'</div><div class="fin-period">'+(tab===2?esc(weekLabel):'<div class="fin-month"><button type="button" class="fin-link" data-fin-action="prev" aria-label="Vorheriger Monat">‹</button>'+labelMonth+'<button type="button" class="fin-link" data-fin-action="next" aria-label="Nächster Monat">›</button></div>')+'</div>'+content;
+ let view=root.querySelector(':scope > [data-finance-content]');
+ if(!view){
+  view=state.frame.createElement('div');
+  view.dataset.financeContent='';
+  root.prepend(view);
+ }
+ view.innerHTML='<div class="fin-head"><h1>Finanzen</h1>'+(tab===1?button('+ Fixkosten','fixed','fin-primary'):button('+ Buchung','booking','fin-primary'))+'</div><div class="fin-tabs" role="group" aria-label="Finanzansicht">'+financeTabs.map((name,index)=>'<button type="button" class="fin-button" data-fin-action="tab:'+index+'" aria-pressed="'+(index===tab)+'">'+name+'</button>').join('')+'</div><div class="fin-period">'+(tab===2?esc(weekLabel):'<div class="fin-month"><button type="button" class="fin-link" data-fin-action="prev" aria-label="Vorheriger Monat">‹</button>'+labelMonth+'<button type="button" class="fin-link" data-fin-action="next" aria-label="Nächster Monat">›</button></div>')+'</div>'+content;
 }
 function financeEscape(value){
  return String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
@@ -5249,10 +5262,10 @@ function financeDialog(state,action,key){
     saveWilkzeitDeviceData('financePlan',next);
     state.plan=next;
    }
-   dialog.close();
    financeRender(state);
-   if(!deleting&&(standardBooking||isReceipt)){
-    root.querySelector('.fin-booking-heading')?.scrollIntoView({block:'start'});
+   dialog.close();
+   if(!deleting&&(action==='booking'||isReceipt)){
+    root.querySelector('.fin-booking-heading')?.scrollIntoView({block:'start',behavior:'instant'});
    }
   }catch(error){
    status.textContent=error.message||(deleting||deletingFixed?'Löschen fehlgeschlagen.':'Speichern fehlgeschlagen.');
