@@ -5043,7 +5043,7 @@ function financeRender(state){
   const selected=categories.some(([name])=>name===state.chartCategory)?state.chartCategory:null;
   content+=financeExpenseChart(categories,selected);
   const bookingRows=state.entries.map((row,index)=>({row,index})).filter(({row})=>rows.includes(row)&&(!selected||row[1]==='Ausgabe'&&String(row[4]||'Ohne Kategorie')===selected)).sort((a,b)=>String(b.row[3]??'').localeCompare(String(a.row[3]??''))||b.index-a.index);
-  content+='<div class="fin-row"><h2 class="fin-booking-heading">Buchungen</h2>'+(selected?button('Alle anzeigen','chart:reset'):'')+'</div><section class="fin-card fin-bookings" aria-label="Buchungen">'+(bookingRows.length?bookingRows.map(({row,index})=>{
+  content+='<div class="fin-row"><h2 class="fin-booking-heading">Buchungen'+(selected?' · '+esc(selected):'')+'</h2>'+(selected?button('Alle anzeigen','chart:reset'):'')+'</div><section class="fin-card fin-bookings" aria-label="Buchungen">'+(bookingRows.length?bookingRows.map(({row,index})=>{
    const date=row[3]?new Date(row[3]+'T12:00:00Z'):null;
    const label=date&&!Number.isNaN(date.getTime())?financeDate.format(date):'Ohne Datum';
    const expense=row[1]==='Ausgabe';
@@ -5227,7 +5227,11 @@ function financeDialog(state,action,key){
      if(!result.conflict){state.entries=Array.isArray(result.payload)?result.payload:next;break}
      if(attempt===2)throw Error('Die Buchungsliste wurde parallel geändert. Bitte versuche es erneut.');
     }
-    if(!deleting&&values.date)state.month=values.date.slice(0,7);
+    if(!deleting){
+     if(values.date)state.month=values.date.slice(0,7);
+     state.chartCategory=null;
+     if(standardBooking||isReceipt)state.tab=0;
+    }
    }else if(deletingFixed){
     const next=state.plan.filter(row=>row.id!==item.id);
     saveWilkzeitDeviceData('financePlan',next);
@@ -5245,6 +5249,9 @@ function financeDialog(state,action,key){
    }
    dialog.close();
    financeRender(state);
+   if(!deleting&&(standardBooking||isReceipt)){
+    root.querySelector('.fin-booking-heading')?.scrollIntoView({block:'start'});
+   }
   }catch(error){
    status.textContent=error.message||(deleting||deletingFixed?'Löschen fehlgeschlagen.':'Speichern fehlgeschlagen.');
    submit.disabled=cancel.disabled=false;
