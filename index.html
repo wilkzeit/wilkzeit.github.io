@@ -5265,7 +5265,7 @@ function financeDialog(state,action,key){
    financeRender(state);
    dialog.close();
    if(!deleting&&(action==='booking'||isReceipt)){
-    root.querySelector('.fin-booking-heading')?.scrollIntoView({block:'start',behavior:'instant'});
+    state.root.querySelector('.fin-booking-heading')?.scrollIntoView({block:'start',behavior:'instant'});
    }
   }catch(error){
    status.textContent=error.message||(deleting||deletingFixed?'Löschen fehlgeschlagen.':'Speichern fehlgeschlagen.');
@@ -5287,8 +5287,20 @@ function installFinanceDashboard(frame){
  const today=financeToday();
  const date=new Date(today+'T12:00:00Z');
  date.setUTCDate(date.getUTCDate()-((date.getUTCDay()+6)%7));
- const state=financeDashboards.get(frame)??{tab:0,month:today.slice(0,7),shoppingWeek:date.toISOString().slice(0,10)};
- Object.assign(state,{root,frame,token:accessToken,plan:readWilkzeitDeviceData('financePlan'),entries:[],loading:true,error:''});
+ const previous=financeDashboards.get(frame);
+ const sameSession=previous?.token===accessToken;
+ const cachedEntries=sameSession&&!previous.loading&&!previous.error?previous.entries:null;
+ const state=Object.assign(sameSession?previous:{},{
+  tab:sameSession?previous.tab:0,
+  month:sameSession?previous.month:today.slice(0,7),
+  shoppingWeek:date.toISOString().slice(0,10),
+  chartCategory:sameSession?previous.chartCategory:null,
+  openFixed:sameSession?previous.openFixed:null,
+  shoppingStores:sameSession?previous.shoppingStores:[],
+  completedStores:sameSession?previous.completedStores:[],
+  root,frame,token:accessToken,plan:readWilkzeitDeviceData('financePlan'),
+  entries:cachedEntries??[],loading:cachedEntries===null,error:''
+ });
  financeDashboards.set(frame,state);
  main.prepend(root);
  root.addEventListener('click',event=>{
@@ -5324,14 +5336,20 @@ function installFinanceDashboard(frame){
   if(!state.loading&&!state.error)financeDialog(state,action,key);
  });
  financeRender(state);
+ const entriesAtRequest=state.entries;
+ const readStillCurrent=()=>root.isConnected&&financeDashboards.get(frame)===state&&state.root===root&&state.token===accessToken&&state.entries===entriesAtRequest;
  financeLedger(state.token).then(result=>{
-  if(!root.isConnected||state.root!==root||state.token!==accessToken)return;
-  state.entries=Array.isArray(result.payload)?result.payload:[];
-  state.loading=false;
-  financeRender(state);
+  if(!readStillCurrent())return;
+  const entries=Array.isArray(result.payload)?result.payload:[];
+  const changed=state.loading||JSON.stringify(entries)!==JSON.stringify(entriesAtRequest);
+  if(changed){
+   state.entries=entries;
+   state.loading=false;
+   financeRender(state);
+  }
   if(state.tab===2)void financeShoppingSources(state).catch(()=>{});
  }).catch(error=>{
-  if(!root.isConnected||state.root!==root)return;
+  if(!readStillCurrent()||!state.loading)return;
   state.loading=false;
   state.error=error.message;
   financeRender(state);
