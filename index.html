@@ -3166,6 +3166,16 @@ const seriesDay=86400000;
 function seriesDate(value){
  return new Date(value).toISOString().slice(0,10);
 }
+const seriesRepeatPresets=new Map([
+ ['weekly-2',['weekly',2]],
+ ['weekly-4',['weekly',4]],
+ ['monthly-3',['monthly',3]],
+ ['monthly-4',['monthly',4]],
+ ['monthly-6',['monthly',6]]
+]);
+function seriesRepeatRule(frequency,interval){
+ return seriesRepeatPresets.get(frequency)??[frequency,Number(interval)];
+}
 function seriesDates(start,end,frequency,interval){
  const first=new Date(start+'T00:00:00Z');
  const last=Date.parse(end);
@@ -3260,7 +3270,7 @@ function openCalendarSeries(frame){
  const dialog=frame.createElement('dialog');
  dialog.dataset.calendarSeries='';
  dialog.setAttribute('aria-labelledby','calendar-series-title');
- dialog.innerHTML='<header><h2 id="calendar-series-title">Serientermine</h2><form method="dialog"><button>Schließen</button></form></header><form data-series-form><label>Serientermin <select name="occurrence"><option value="">Neue Serie anlegen</option></select></label><div data-series-edit hidden><label>Änderung gilt für <select name="scope"><option value="one">Nur diesen Termin</option><option value="following">Diesen und alle folgenden</option><option value="all">Die ganze Serie</option></select></label></div><label>Titel <input name="title" required maxlength="120"></label><label>Art <input name="type" maxlength="60" placeholder="Termin"></label><div><span>Symbol · optional</span><button type="button" class="secondary" data-calendar-inline-symbol>Symbol wählen</button></div><label>Farbe <input name="seriesColor" type="color"></label><small>Die Farbe wird auf diesem Gerät gespeichert.</small><fieldset data-series-people><legend>Teilnehmer</legend></fieldset><div class="series-grid"><label>Termin am <input name="date" type="date" required></label><label>Mehrtägig bis <input name="endDate" type="date"></label><label>Von <input name="startTime" type="time"></label><label>Bis <input name="endTime" type="time"></label></div><div class="series-grid" data-series-repeat><label>Wiederholung <select name="frequency"><option value="daily">Täglich</option><option value="weekly" selected>Wöchentlich</option><option value="monthly">Monatlich</option><option value="yearly">Jährlich</option></select></label><label>Intervall <input name="interval" type="number" min="1" max="52" value="1" required></label><label>Letzter Termin spätestens am <input name="until" type="date"></label><small>Ohne Enddatum werden Termine für die nächsten zwölf Monate ab dem Startdatum angelegt. Monatsdaten wie der 31. werden in kürzeren Monaten ausgelassen.</small></div><p role="status" aria-live="polite"></p><div class="row"><button type="submit" value="save">Speichern</button><button type="button" value="color" hidden>Nur Farbe speichern</button><button type="submit" value="delete" formnovalidate hidden>Auswahl löschen</button></div><details><summary>Alle meine Serientermine löschen</summary><button type="submit" value="delete-series-all" formnovalidate disabled>Alle meine Serientermine löschen</button></details></form>';
+ dialog.innerHTML='<header><h2 id="calendar-series-title">Serientermine</h2><form method="dialog"><button>Schließen</button></form></header><form data-series-form><label>Serientermin <select name="occurrence"><option value="">Neue Serie anlegen</option></select></label><div data-series-edit hidden><label>Änderung gilt für <select name="scope"><option value="one">Nur diesen Termin</option><option value="following">Diesen und alle folgenden</option><option value="all">Die ganze Serie</option></select></label></div><label>Titel <input name="title" required maxlength="120"></label><label>Art <input name="type" maxlength="60" placeholder="Termin"></label><div><span>Symbol · optional</span><button type="button" class="secondary" data-calendar-inline-symbol>Symbol wählen</button></div><label>Farbe <input name="seriesColor" type="color"></label><small>Die Farbe wird auf diesem Gerät gespeichert.</small><fieldset data-series-people><legend>Teilnehmer</legend></fieldset><div class="series-grid"><label>Termin am <input name="date" type="date" required></label><label>Mehrtägig bis <input name="endDate" type="date"></label><label>Von <input name="startTime" type="time"></label><label>Bis <input name="endTime" type="time"></label></div><div class="series-grid" data-series-repeat><label>Wiederholung <select name="frequency"><option value="daily">Täglich</option><option value="weekly" selected>Wöchentlich</option><option value="weekly-2">Alle 2 Wochen</option><option value="weekly-4">Alle 4 Wochen</option><option value="monthly">Monatlich</option><option value="monthly-3">Alle 3 Monate</option><option value="monthly-4">Alle 4 Monate</option><option value="monthly-6">Alle 6 Monate</option><option value="yearly">Jährlich</option></select></label><label>Intervall <input name="interval" type="number" min="1" max="52" value="1" required></label><label>Letzter Termin spätestens am <input name="until" type="date"></label><small>Ohne Enddatum werden Termine für die nächsten zwölf Monate ab dem Startdatum angelegt. Monatsdaten wie der 31. werden in kürzeren Monaten ausgelassen.</small></div><p role="status" aria-live="polite"></p><div class="row"><button type="submit" value="save">Speichern</button><button type="button" value="color" hidden>Nur Farbe speichern</button><button type="submit" value="delete" formnovalidate hidden>Auswahl löschen</button></div><details><summary>Alle meine Serientermine löschen</summary><button type="submit" value="delete-series-all" formnovalidate disabled>Alle meine Serientermine löschen</button></details></form>';
  const form=dialog.querySelector('[data-series-form]');
  const fields=form.elements;
  const status=form.querySelector('[role=status]');
@@ -3318,6 +3328,13 @@ function openCalendarSeries(frame){
   }
   status.textContent='';
  }
+ let customInterval=fields.interval.value;
+ fields.frequency.addEventListener('change',()=>{
+  if(!fields.interval.disabled)customInterval=fields.interval.value;
+  const preset=seriesRepeatPresets.get(fields.frequency.value);
+  fields.interval.value=preset?String(preset[1]):customInterval;
+  fields.interval.disabled=Boolean(preset);
+ });
  fields.occurrence.addEventListener('change',loadSelection);
  colorOnly.addEventListener('click',()=>{
   const ids=selectedSeriesIds(entries,fields.occurrence.value,fields.scope.value,calendarOwner);
@@ -3351,7 +3368,7 @@ function openCalendarSeries(frame){
   let dates, prefix;
   if(!selected&&!deletingAll){
    if(deleting)return;
-   dates=seriesDates(values.date,fields.until.value||seriesDate(Date.parse(values.date)+364*seriesDay),fields.frequency.value,Number(fields.interval.value));
+   dates=seriesDates(values.date,fields.until.value||seriesDate(Date.parse(values.date)+364*seriesDay),...seriesRepeatRule(fields.frequency.value,fields.interval.value));
    if(dates.length<2){status.textContent='Wähle einen Zeitraum mit 2 bis 400 Terminen innerhalb von fünf Jahren.';return}
    prefix=newSeriesPrefix();
   }
