@@ -646,7 +646,7 @@ main[data-shopping-screen] [data-shopping-article-card] [data-shopping-item-menu
 main[data-shopping-screen] [data-shopping-article-card] [data-shopping-item-menu]>summary::-webkit-details-marker{display:none}
 [data-shopping-article-actions]{position:absolute;inset:calc(100% + 5px) 0 auto auto;z-index:8;min-width:128px;border:1px solid var(--control-border,#ddcdeb);border-radius:12px;background:var(--card,#fff);padding:4px;box-shadow:0 8px 18px #3a245832}
 [data-shopping-article-actions]>button{display:block;width:100%;margin:0;text-align:start}
-html[data-theme=dark] main[data-shopping-screen] [data-shopping-store-block]{background:var(--surface,#302339)}
+html[data-theme=dark] :is(main[data-shopping-screen],main[data-shopping-screen] [data-shopping-store-block]){background:transparent}
 html[data-theme=dark] main[data-shopping-screen] .list-group [data-shopping-article-card]{border-color:var(--control-border,#5c486d);background:var(--card,#332840)}
 html[data-theme=dark] main[data-shopping-screen] :is([data-shopping-store-caption]>strong,[data-shopping-article-copy]){color:var(--ink,#f4eafa)}
 html[data-theme=dark] main[data-shopping-screen] [data-shopping-article-copy] [data-shopping-article-quantity]{color:var(--muted,#d1bddf)}
@@ -1476,6 +1476,7 @@ const webReleaseNotes=[
  '17. Dezember 2026 · Finanzen auf die Grundfunktionen in Monat, Fix & Sparen und Einkaufsplan vereinfacht.',
  '17. Dezember 2026 · Die App-Oberfläche bleibt beim Zoomen in Originalgröße. Terminlöschungen haben einen eigenen Bestätigungsdialog.',
  '17. Dezember 2026 · Finanzen hat drei Ansichten für Monat, Fixkosten und Rücklagen sowie Einkaufsplanung.',
+ '18. Dezember 2026 · Einkauf ohne dunkle Hintergrundfläche. Der Nach-oben-Pfeil sitzt mittig.',
  '18. Dezember 2026 · To-Do verwendet im Dunkelmodus denselben Seitenhintergrund wie Einkauf.',
  '18. Dezember 2026 · Drei-Punkte-Menüs haben einheitliche Buttons im Kalender-Stil.',
  '18. Dezember 2026 · To-Do zeigt Heute, Woche und Routinen. Wiederkehrende Aufgaben werden pro Termin abgehakt.',
@@ -1884,7 +1885,10 @@ function installChatScrolling(frame){
    chatFollowsLatest=false;
    scroller.scrollTo({top:0,behavior:frame.defaultView.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
   });
-  chatHeader.append(top);
+  const topRow=frame.createElement('div');
+  topRow.dataset.chatScrollTopRow='';
+  topRow.append(top);
+  chatHeader.append(topRow);
   update();
  }
  if(!chatScrollBound.has(scroller)){
@@ -5614,6 +5618,9 @@ html[data-theme=dark] body .wilkzeit-family-chat-window[open]{
 body .wilkzeit-family-chat-window>header{
  width:min(calc(100% - var(--chat-gutter)*2),760px);gap:10px 12px;
 }
+body .wilkzeit-family-chat-window>header:has([data-chat-scroll-top-row]){flex-wrap:wrap}
+body .wilkzeit-family-chat-window [data-chat-scroll-top-row]{flex:0 0 100%;text-align:center}
+body .wilkzeit-family-chat-window [data-chat-scroll-top-row]:has([hidden]){display:none}
 body .wilkzeit-family-chat-window>header h2{color:inherit;font-weight:800;font-size:clamp(22px,6.1vw,36px);line-height:1.13}
 body .wilkzeit-family-chat-window>header .wilkzeit-chat-close{
  width:clamp(39px,10.6vw,52px);height:clamp(39px,10.6vw,52px);
@@ -6658,7 +6665,7 @@ startMusic();
 </script>
 
 <style>
-[data-wilkzeit-top]{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:900;min-width:44px;min-height:44px;border:1px solid currentColor;border-radius:14px;background:#f0eafa;color:#482f78;font:inherit;opacity:.82;transition:opacity .2s ease;cursor:pointer}
+[data-wilkzeit-top]{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));z-index:900;min-width:44px;min-height:44px;border:1px solid currentColor;border-radius:14px;background:#f0eafa;color:#482f78;font:inherit;opacity:.82;transition:opacity .2s ease;cursor:pointer}
 @media(max-width:640px){body:has(#family-view:not([hidden])) [data-wilkzeit-top]{bottom:calc(72px + env(safe-area-inset-bottom))}}
 [data-wilkzeit-top][data-moving]{opacity:.45}
 [data-wilkzeit-top]:focus-visible{opacity:1}
