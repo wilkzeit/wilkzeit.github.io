@@ -1475,6 +1475,7 @@ const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 const webReleaseNotes=[
  '17. Dezember 2026 · Im Einkaufsplan lassen sich abgearbeitete Geschäfte für die Kassenbuchung auswählen.',
  '17. Dezember 2026 · Monatsfinanzen mit Monatssaldo und einer Buchungsliste. Buchungen lassen sich im Drei-Punkte-Menü bearbeiten.',
+ '18. Dezember 2026 · Finanzen sind in der Browser-Oberfläche deaktiviert.',
  '17. Dezember 2026 · Finanzen auf die Grundfunktionen in Monat, Fix & Sparen und Einkaufsplan vereinfacht.',
  '17. Dezember 2026 · Die App-Oberfläche bleibt beim Zoomen in Originalgröße. Terminlöschungen haben einen eigenen Bestätigungsdialog.',
  '17. Dezember 2026 · Finanzen hat drei Ansichten für Monat, Fixkosten und Rücklagen sowie Einkaufsplanung.',
@@ -5489,7 +5490,12 @@ function drawOnlineRings(){
  installFamilyEmoji(frame);
  showFamilyChatWindow(frame);
  arrangeFamilyChat(frame);
- installFinanceDashboard(frame);
+ const financeTab=frame.querySelector('nav button[data-page="Finanzen"]');
+ if(financeTab&&!financeTab.disabled){
+  financeTab.disabled=true;
+  financeTab.title='Finanzen sind nur in der Android-App verfügbar.';
+  financeTab.setAttribute('aria-label','Finanzen – nur in der Android-App verfügbar');
+ }
  for(const heading of frame.querySelectorAll('.wilkzeit-family-chat-window main :is(h1,h2,h3)')){
   if(heading.textContent.trim()==='Familienchat')heading.setAttribute('data-chat-duplicate-title','');
  }
@@ -5951,6 +5957,7 @@ async function openFamilySession(token,deadline,expiresAt,keep=null){
   const shoppingFocusGuard="!['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName)";
   const shoppingDraftGuard="!document.activeElement?.closest('form#shopping')&&!document.querySelector('form#shopping [data-shopping-category-picker][open]')&&!document.querySelector('form#shopping input[name=title]')?.value&&!document.querySelector('form#shopping input[name=amount]')?.value";
   const familyHtml=familySource
+   .replace(/Finanzen\s*:\s*budget\b/, () => 'Finanzen:()=>"<h1>Finanzen</h1><p>Finanzen sind nur in der Android-App verfügbar.</p>"')
    .replace(/<p[^>]*>\s*Was steht bei uns an\?\s*<\/p>/i,'')
    .replace("function eventRow(event){", "function wilkzeitEventDateCard(day,today,symbol){\n const wilkzeitShortDate=new Intl.DateTimeFormat('de-DE',{day:'numeric',month:'short',timeZone:'UTC'});\n const wilkzeitWeekday=new Intl.DateTimeFormat('de-DE',{weekday:'long',timeZone:'UTC'});\n if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(day))return '';\n const date=new Date(day+'T12:00:00Z');\n if(Number.isNaN(date.getTime()))return '';\n let weekday=wilkzeitWeekday.format(date);\n const relative=parent.wilkzeitCalendarDayWord?.(day,today??parent.wilkzeitCalendarToday?.());\n\n return '<span class=\"home-event-date\" data-event-day=\"'+day+'\" data-event-weekday=\"'+weekday+'\"><strong>'+wilkzeitShortDate.format(date)+'</strong><span>'+(relative||weekday)+'</span>'+(symbol?'<span class=\"home-event-date-symbol\">'+symbol+'</span>':'')+'</span>';\n}\nfunction wilkzeitEventPeople(names){\n return names.map(person=>'<span data-home-event-person=\"'+escapeHtml(person)+'\">'+escapeHtml(person)+'</span>').join('');\n}\nfunction eventRow(event){\n const html=wilkzeitBaseEventRow(event);\n const date=wilkzeitEventDateCard(event[3]);\n if(!date)return html;\n const color=parent.wilkzeitSeriesColor?.(event[6]);\n const accent=new Date(event[3]+'T12:00:00Z').getUTCDate()%3;\n const style=color?' style=\"--event-color:'+escapeHtml(color)+'\"':'';\n return '<div class=\"home-event event-list-card\" data-planner-event=\"'+escapeHtml(event[6]??'')+'\" data-home-event-accent=\"'+accent+'\"'+style+'>'+date+'<div class=\"home-event-content\">'+html+'</div></div>';\n}\nfunction wilkzeitBaseEventRow(event){")
    .replace("function render(){\n renderNavigation();", "let wilkzeitRenderedPage;\nfunction render(){\n if(wilkzeitRenderedPage!==page){\n  wilkzeitRenderedPage=page;\n  window.scrollTo({top:0,left:0,behavior:'instant'});\n }\n renderNavigation();")
