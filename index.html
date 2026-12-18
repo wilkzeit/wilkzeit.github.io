@@ -1473,6 +1473,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ '18. Dezember 2026 · Kalenderabgleich verarbeitet Serienausnahmen effizienter und schützt neue Kalenderdaten beim Aktualisieren.',
  '17. Dezember 2026 · Im Einkaufsplan lassen sich abgearbeitete Geschäfte für die Kassenbuchung auswählen.',
  '17. Dezember 2026 · Monatsfinanzen mit Monatssaldo und einer Buchungsliste. Buchungen lassen sich im Drei-Punkte-Menü bearbeiten.',
  '18. Dezember 2026 · Finanzen sind in der Browser-Oberfläche deaktiviert.',
@@ -4091,7 +4092,17 @@ function icsTime(time){
 function calendarIcsEntries(ICAL,source,start,end){
  const calendar=readCalendarIcs(ICAL,source.text);
  const events=calendar.getAllSubcomponents('vevent');
- const masters=events.filter(component=>!component.hasProperty('recurrence-id'));
+ const masters=[];
+ const exceptionsByUid=new Map();
+ for(const component of events){
+  if(!component.hasProperty('recurrence-id')){
+   masters.push(component);
+   continue;
+  }
+  const uid=component.getFirstPropertyValue('uid');
+  if(!exceptionsByUid.has(uid))exceptionsByUid.set(uid,[]);
+  exceptionsByUid.get(uid).push(component);
+ }
  const occurrences=[];
  const push=(event,fromTime,toTime)=>{
   if(String(event.component.getFirstPropertyValue('status')).toUpperCase()==='CANCELLED'||!fromTime)return;
@@ -4104,7 +4115,7 @@ function calendarIcsEntries(ICAL,source,start,end){
  };
  for(const component of masters){
   if(occurrences.length>=1500)break;
-  const exceptions=events.filter(item=>item.hasProperty('recurrence-id')&&item.getFirstPropertyValue('uid')===component.getFirstPropertyValue('uid'));
+  const exceptions=exceptionsByUid.get(component.getFirstPropertyValue('uid'))??[];
   const event=new ICAL.Event(component,{exceptions});
   if(!event.startDate)continue;
   if(!event.isRecurring()){push(event,event.startDate,event.endDate);continue}
@@ -4138,12 +4149,17 @@ function refreshCalendarSubscriptions(frame,state){
    try{
     const text=await downloadCalendarIcs(source.url);
     readCalendarIcs(ICAL,text);
-    return {...source,text};
-   }catch{return source}
+    return [source.id,{source,text}];
+   }catch{return [source.id,null]}
   }));
   if(owner!==calendarOwner||frame!==familyApp.contentDocument)return;
+  const refreshed=new Map(updates);
   const current=readWilkzeitDeviceData('calendarSubscriptions');
-  const next=current.map(source=>updates.find(item=>item.id===source.id&&item.url===source.url)??source);
+  const next=current.map(source=>{
+   const update=refreshed.get(source.id);
+   if(!update||update.source.url!==source.url||update.source.text!==source.text)return source;
+   return {...source,text:update.text};
+  });
   if(next.some((item,index)=>item.text!==current[index].text))saveWilkzeitDeviceData('calendarSubscriptions',next);
  })().catch(()=>{}).finally(()=>{
   cache.pending=null;
