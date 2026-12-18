@@ -646,11 +646,13 @@ main[data-shopping-screen] [data-shopping-article-card] [data-shopping-item-menu
 main[data-shopping-screen] [data-shopping-article-card] [data-shopping-item-menu]>summary::-webkit-details-marker{display:none}
 [data-shopping-article-actions]{position:absolute;inset:calc(100% + 5px) 0 auto auto;z-index:8;min-width:128px;border:1px solid var(--control-border,#ddcdeb);border-radius:12px;background:var(--card,#fff);padding:4px;box-shadow:0 8px 18px #3a245832}
 [data-shopping-article-actions]>button{display:block;width:100%;margin:0;text-align:start}
-html[data-theme=dark] :is(main[data-shopping-screen],main[data-shopping-screen] [data-shopping-store-block]){background:transparent}
+html[data-theme=dark] main[data-shopping-screen],
+html[data-theme=dark] main[data-shopping-screen] :is([data-shopping-form-card],[data-shopping-store-block],[data-shopping-category-caption]){background:none;box-shadow:none}
+html[data-theme=dark] main[data-shopping-screen] [data-shopping-category-caption]{color:var(--control-ink,#dfcaff)}
 html[data-theme=dark] main[data-shopping-screen] .list-group [data-shopping-article-card]{border-color:var(--control-border,#5c486d);background:var(--card,#332840)}
 html[data-theme=dark] main[data-shopping-screen] :is([data-shopping-store-caption]>strong,[data-shopping-article-copy]){color:var(--ink,#f4eafa)}
 html[data-theme=dark] main[data-shopping-screen] [data-shopping-article-copy] [data-shopping-article-quantity]{color:var(--muted,#d1bddf)}
-html[data-theme=dark] main[data-shopping-screen] :is([data-shopping-store-caption]>span,[data-shopping-category-caption],[data-shopping-item-menu]>summary){color:var(--control-ink,#dfcaff);background:var(--control,#47355b)}
+html[data-theme=dark] main[data-shopping-screen] :is([data-shopping-store-caption]>span,[data-shopping-item-menu]>summary){color:var(--control-ink,#dfcaff);background:var(--control,#47355b)}
 html[data-theme=dark] main[data-shopping-screen] [data-shopping-article-label] input[data-list=shopping]:not(:checked){background:var(--control,#47355b)}
 
 main[data-shopping-screen] .list-group [data-shopping-article-card]{
