@@ -966,12 +966,150 @@ html[data-theme=dark] .wzm-group h3{color:var(--meal-purple)}
 .wzm-omitted button{background:var(--meal-card);border:1px solid var(--meal-edge)}
 
 
+/* Wilkzeit: gemeinsame Bedienelemente, 26.12.2026 */
+:root {
+  --wz-control:#f3eefb; --wz-control-end:#edf3f9; --wz-border:#d8cce8;
+  --wz-control-ink:#4b337c; --wz-active:#6545a4; --wz-active-end:#503881;
+  --wz-field:#fffaff; --wz-menu:#fbf8ff; --wz-ring:#956cd6; --wz-danger:#9e314a;
+  --wz-radius:13px;
+}
+html[data-theme="dark"] {
+  --wz-control:#3d304e; --wz-control-end:#303b50; --wz-border:#665377;
+  --wz-control-ink:#e7d8fb; --wz-active:#7652b3; --wz-active-end:#654094;
+  --wz-field:#2b2336; --wz-menu:#30263e; --wz-ring:#c8a9ff; --wz-danger:#ff9daf;
+}
+@media (prefers-color-scheme:dark) {
+  html:not([data-theme]) { --wz-control:#3d304e; --wz-control-end:#303b50; --wz-border:#665377;
+    --wz-control-ink:#e7d8fb; --wz-active:#7652b3; --wz-active-end:#654094;
+    --wz-field:#2b2336; --wz-menu:#30263e; --wz-ring:#c8a9ff; --wz-danger:#ff9daf; }
+}
+/* Profile, Kalenderdaten und Statusfarben bleiben bewusst semantisch. */
+body button:not(.day,.person,.profile-link,.chat-mention,.fin-entry,.fin-link,.wzm-back,[data-td-check],[data-chat-person],[data-chat-sender],[data-gallery-shortcut],[data-wilkzeit-top],[data-meal-rating],[data-profile-color]) {
+  border-radius:var(--wz-radius);
+  font-weight:700;
+}
+body :is(nav button,.wilkzeit-more>summary,.wilkzeit-more-panel button,.td-ui button,.td-dialog button,.wzm button,.wzm select,.image-picker-button,dialog button,.fin-button,.view,[data-shopping-screen] button,[data-shopping-screen] details>summary):not(.day,.person,.profile-link,.chat-mention,.fin-entry,.fin-link,.wzm-back,[data-chat-person],[data-chat-sender],[data-gallery-shortcut],[data-wilkzeit-top],[data-meal-rating],[data-profile-color]) {
+  border-color:var(--wz-border);border-radius:var(--wz-radius);
+  background:linear-gradient(135deg,var(--wz-control),var(--wz-control-end));
+  color:var(--wz-control-ink);box-shadow:none;
+}
+body :is(nav button[aria-current="page"],button.primary,button.td-active,button.fin-primary,button.view[aria-pressed="true"],button[aria-pressed="true"]:not(.day,.profile-link,.person),.wilkzeit-more[open]>summary,.wilkzeit-more:has([aria-current="page"])>summary,.wilkzeit-more>summary[data-cookbook-current],.wzm button[data-transfer],.upcoming .heading button) {
+  background:linear-gradient(135deg,var(--wz-active),var(--wz-active-end));color:#fff;border-color:transparent;
+}
+body :is(button.fin-bad,button[data-delete],button[data-remove],button[data-cancel-event],button[data-td-action="remove"],button[data-shopping-delete]) {color:var(--wz-danger);border-color:var(--wz-border)}
+body :is(button,summary,input,select,textarea):focus-visible {outline:3px solid var(--wz-ring);outline-offset:2px}
+body :is(button,select):disabled {opacity:.55;cursor:not-allowed;filter:none}
+body :is(dialog,.td-menu,.wzm-menu-panel,.wilkzeit-more-panel,[data-shopping-list-menu-options],[data-shopping-article-actions]) {border-radius:var(--wz-radius);border-color:var(--wz-border)}
+body :is(dialog select,dialog input:not([type=checkbox],[type=radio],[type=color],[type=range]),dialog textarea,.td-ui select,.wzm select,[data-shopping-screen] select) {border-color:var(--wz-border);border-radius:var(--wz-radius);background-color:var(--wz-field);color:var(--ink)}
+body :is(.wilkzeit-more-panel button,.td-dialog button,.wzm-menu-panel button,[data-shopping-list-menu-options]>button,[data-shopping-article-actions]>button) {min-height:44px}
+body :is(.td-menu,.wzm-menu-panel,[data-shopping-list-menu-options],[data-shopping-article-actions]) {gap:6px}
+body :is(.wilkzeit-more>summary,.wzm-menu>summary,.wzm-dish-menu>summary,[data-shopping-item-menu]>summary,.profile-settings>summary) {border-radius:var(--wz-radius);border-color:var(--wz-border);color:var(--wz-control-ink)}
+@media(prefers-reduced-motion:reduce) {
+  body :is(.nav-chat,.nav-chat>img,.nav-chat>span,.wilkzeit-more>summary),body .wilkzeit-more>summary::after {animation:none!important;transition:none!important}
+}
+/* Bestehende Spezialansichten nutzen dieselben Farbwerte. */
+html body {
+ --control:var(--wz-control);--control-border:var(--wz-border);
+ --control-ink:var(--wz-control-ink);--accent:var(--wz-active);
+}
+html body :is(.td-ui,.td-dialog) {
+ --td-edge:var(--wz-border);--td-card-edge:var(--wz-border);--td-accent:var(--wz-control-ink);
+}
+html body .wzm {--meal-purple:var(--wz-control-ink);--meal-edge:var(--wz-border);--meal-soft:var(--wz-control)}
+html body :is(.fin-button,.fin-booking-menu>summary) {--fin-border:var(--wz-border);--fin-soft:var(--wz-control);border-radius:var(--wz-radius)}
+/* Explicit priority: the recipe add/save primary label must stay white even
+   when a specialized meal/cookbook theme supplies its own button color. */
+html body dialog.cookbook.wzm button.primary,
+html body dialog.cookbook.wzm button[data-new],
+html body .wzm button.primary,
+html body dialog button.primary {
+  color:#fff !important;
+  background:linear-gradient(135deg,var(--wz-active,#6545a4),var(--wz-active-end,#503881)) !important;
+  border-color:transparent !important;
+  opacity:1;
+}
+html body dialog.cookbook.wzm button.primary:disabled,
+html body dialog.cookbook.wzm button[data-new]:disabled {
+  color:#fff !important;
+  background:#73608f !important;
+  opacity:1 !important;
+  cursor:not-allowed;
+}
 </style>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="./wilkzeit-192.png">
 <link rel="apple-touch-icon" href="./wilkzeit-192.png">
 <meta name="theme-color" content="#f1eafa">
-</head>
+<style id="wilkzeit-unified-shell">/* Wilkzeit: gemeinsame Bedienelemente, 26.12.2026 */
+:root {
+  --wz-control:#f3eefb; --wz-control-end:#edf3f9; --wz-border:#d8cce8;
+  --wz-control-ink:#4b337c; --wz-active:#6545a4; --wz-active-end:#503881;
+  --wz-field:#fffaff; --wz-menu:#fbf8ff; --wz-ring:#956cd6; --wz-danger:#9e314a;
+  --wz-radius:13px;
+}
+html[data-theme="dark"] {
+  --wz-control:#3d304e; --wz-control-end:#303b50; --wz-border:#665377;
+  --wz-control-ink:#e7d8fb; --wz-active:#7652b3; --wz-active-end:#654094;
+  --wz-field:#2b2336; --wz-menu:#30263e; --wz-ring:#c8a9ff; --wz-danger:#ff9daf;
+}
+@media (prefers-color-scheme:dark) {
+  html:not([data-theme]) { --wz-control:#3d304e; --wz-control-end:#303b50; --wz-border:#665377;
+    --wz-control-ink:#e7d8fb; --wz-active:#7652b3; --wz-active-end:#654094;
+    --wz-field:#2b2336; --wz-menu:#30263e; --wz-ring:#c8a9ff; --wz-danger:#ff9daf; }
+}
+/* Profile, Kalenderdaten und Statusfarben bleiben bewusst semantisch. */
+body button:not(.day,.person,.profile-link,.chat-mention,.fin-entry,.fin-link,.wzm-back,[data-td-check],[data-chat-person],[data-chat-sender],[data-gallery-shortcut],[data-wilkzeit-top],[data-meal-rating],[data-profile-color]) {
+  border-radius:var(--wz-radius);
+  font-weight:700;
+}
+body :is(nav button,.wilkzeit-more>summary,.wilkzeit-more-panel button,.td-ui button,.td-dialog button,.wzm button,.wzm select,.image-picker-button,dialog button,.fin-button,.view,[data-shopping-screen] button,[data-shopping-screen] details>summary):not(.day,.person,.profile-link,.chat-mention,.fin-entry,.fin-link,.wzm-back,[data-chat-person],[data-chat-sender],[data-gallery-shortcut],[data-wilkzeit-top],[data-meal-rating],[data-profile-color]) {
+  border-color:var(--wz-border);border-radius:var(--wz-radius);
+  background:linear-gradient(135deg,var(--wz-control),var(--wz-control-end));
+  color:var(--wz-control-ink);box-shadow:none;
+}
+body :is(nav button[aria-current="page"],button.primary,button.td-active,button.fin-primary,button.view[aria-pressed="true"],button[aria-pressed="true"]:not(.day,.profile-link,.person),.wilkzeit-more[open]>summary,.wilkzeit-more:has([aria-current="page"])>summary,.wilkzeit-more>summary[data-cookbook-current],.wzm button[data-transfer],.upcoming .heading button) {
+  background:linear-gradient(135deg,var(--wz-active),var(--wz-active-end));color:#fff;border-color:transparent;
+}
+body :is(button.fin-bad,button[data-delete],button[data-remove],button[data-cancel-event],button[data-td-action="remove"],button[data-shopping-delete]) {color:var(--wz-danger);border-color:var(--wz-border)}
+body :is(button,summary,input,select,textarea):focus-visible {outline:3px solid var(--wz-ring);outline-offset:2px}
+body :is(button,select):disabled {opacity:.55;cursor:not-allowed;filter:none}
+body :is(dialog,.td-menu,.wzm-menu-panel,.wilkzeit-more-panel,[data-shopping-list-menu-options],[data-shopping-article-actions]) {border-radius:var(--wz-radius);border-color:var(--wz-border)}
+body :is(dialog select,dialog input:not([type=checkbox],[type=radio],[type=color],[type=range]),dialog textarea,.td-ui select,.wzm select,[data-shopping-screen] select) {border-color:var(--wz-border);border-radius:var(--wz-radius);background-color:var(--wz-field);color:var(--ink)}
+body :is(.wilkzeit-more-panel button,.td-dialog button,.wzm-menu-panel button,[data-shopping-list-menu-options]>button,[data-shopping-article-actions]>button) {min-height:44px}
+body :is(.td-menu,.wzm-menu-panel,[data-shopping-list-menu-options],[data-shopping-article-actions]) {gap:6px}
+body :is(.wilkzeit-more>summary,.wzm-menu>summary,.wzm-dish-menu>summary,[data-shopping-item-menu]>summary,.profile-settings>summary) {border-radius:var(--wz-radius);border-color:var(--wz-border);color:var(--wz-control-ink)}
+@media(prefers-reduced-motion:reduce) {
+  body :is(.nav-chat,.nav-chat>img,.nav-chat>span,.wilkzeit-more>summary),body .wilkzeit-more>summary::after {animation:none!important;transition:none!important}
+}
+/* Bestehende Spezialansichten nutzen dieselben Farbwerte. */
+html body {
+ --control:var(--wz-control);--control-border:var(--wz-border);
+ --control-ink:var(--wz-control-ink);--accent:var(--wz-active);
+}
+html body :is(.td-ui,.td-dialog) {
+ --td-edge:var(--wz-border);--td-card-edge:var(--wz-border);--td-accent:var(--wz-control-ink);
+}
+html body .wzm {--meal-purple:var(--wz-control-ink);--meal-edge:var(--wz-border);--meal-soft:var(--wz-control)}
+html body :is(.fin-button,.fin-booking-menu>summary) {--fin-border:var(--wz-border);--fin-soft:var(--wz-control);border-radius:var(--wz-radius)}
+/* Explicit priority: the recipe add/save primary label must stay white even
+   when a specialized meal/cookbook theme supplies its own button color. */
+html body dialog.cookbook.wzm button.primary,
+html body dialog.cookbook.wzm button[data-new],
+html body .wzm button.primary,
+html body dialog button.primary {
+  color:#fff !important;
+  background:linear-gradient(135deg,var(--wz-active,#6545a4),var(--wz-active-end,#503881)) !important;
+  border-color:transparent !important;
+  opacity:1;
+}
+html body dialog.cookbook.wzm button.primary:disabled,
+html body dialog.cookbook.wzm button[data-new]:disabled {
+  color:#fff !important;
+  background:#73608f !important;
+  opacity:1 !important;
+  cursor:not-allowed;
+}
+</style></head>
 <body>
 <div id="family-loading" role="status"><strong>Wilkzeit</strong><p>Wird geladen …</p></div>
 <main id="intro">
@@ -1408,6 +1546,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ '26. Dezember 2026 · Einheitliche Menü- und Buttonfarben, besserer Kontrast im Familienkochbuch und angepasste Hell-/Dunkelansicht.',
  '21. Dezember 2026 · „Mehr“ fährt über der Navigation aus und enthält das Kochbuch. Neue Hinweise an den Reitern pulsieren.',
  '21. Dezember 2026 · Familienkochbuch im Speiseplan ergänzt. Patchnotes und Fußzeile erscheinen auch in To-Do.',
  '18. Dezember 2026 · Kalenderabgleich verarbeitet Serienausnahmen effizienter und schützt neue Kalenderdaten beim Aktualisieren.',
@@ -1496,7 +1635,7 @@ function appendWebReleaseNotes(notes){
  const block=doc.createElement('section');
  block.dataset.webReleaseNotes='';
  const title=doc.createElement('strong');
- title.textContent='Web-Oberfläche · 14.–16. Dezember 2026';
+ title.textContent='Web-Oberfläche · Dezember 2026';
  const list=doc.createElement('ul');
  for(const change of webReleaseNotes){
   const item=doc.createElement('li');
