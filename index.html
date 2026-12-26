@@ -1035,6 +1035,15 @@ html body dialog.cookbook.wzm button[data-new]:disabled {
   opacity:1 !important;
   cursor:not-allowed;
 }
+/* Wilkzeit: kein blauer Browser-Antippblitz; Tastaturfokus bleibt sichtbar. */
+html, body, body * { -webkit-tap-highlight-color: transparent !important; }
+:root { --wz-focus-color:#7948b5; --wz-selection-bg:#e1cef8; --wz-selection-ink:#34214d; accent-color:var(--wz-focus-color); }
+html[data-theme="dark"] { --wz-focus-color:#c8a9ff; --wz-selection-bg:#65458d; --wz-selection-ink:#fff5ff; }
+@media (prefers-color-scheme:dark) { html:not([data-theme]) { --wz-focus-color:#c8a9ff; --wz-selection-bg:#65458d; --wz-selection-ink:#fff5ff; } }
+:focus-visible { outline-color:var(--wz-focus-color) !important; }
+:is(a[href],button,summary,input,select,textarea,[role="button"],[tabindex]):focus-visible { outline:2px solid var(--wz-focus-color) !important; outline-offset:2px; }
+::selection { background:var(--wz-selection-bg); color:var(--wz-selection-ink); }
+input:is([type="checkbox"],[type="radio"],[type="range"]),progress { accent-color:var(--wz-focus-color); }
 </style>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="./wilkzeit-192.png">
@@ -1109,6 +1118,15 @@ html body dialog.cookbook.wzm button[data-new]:disabled {
   opacity:1 !important;
   cursor:not-allowed;
 }
+</style><style id="wilkzeit-tap-feedback">/* Wilkzeit: kein blauer Browser-Antippblitz; Tastaturfokus bleibt sichtbar. */
+html, body, body * { -webkit-tap-highlight-color: transparent !important; }
+:root { --wz-focus-color:#7948b5; --wz-selection-bg:#e1cef8; --wz-selection-ink:#34214d; accent-color:var(--wz-focus-color); }
+html[data-theme="dark"] { --wz-focus-color:#c8a9ff; --wz-selection-bg:#65458d; --wz-selection-ink:#fff5ff; }
+@media (prefers-color-scheme:dark) { html:not([data-theme]) { --wz-focus-color:#c8a9ff; --wz-selection-bg:#65458d; --wz-selection-ink:#fff5ff; } }
+:focus-visible { outline-color:var(--wz-focus-color) !important; }
+:is(a[href],button,summary,input,select,textarea,[role="button"],[tabindex]):focus-visible { outline:2px solid var(--wz-focus-color) !important; outline-offset:2px; }
+::selection { background:var(--wz-selection-bg); color:var(--wz-selection-ink); }
+input:is([type="checkbox"],[type="radio"],[type="range"]),progress { accent-color:var(--wz-focus-color); }
 </style></head>
 <body>
 <div id="family-loading" role="status"><strong>Wilkzeit</strong><p>Wird geladen …</p></div>
@@ -1546,6 +1564,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ '26. Dezember 2026 · Kein blauer Antippblitz mehr; Fokus und Auswahl in Wilkzeit-Farben.',
  '26. Dezember 2026 · Einheitliche Menü- und Buttonfarben, besserer Kontrast im Familienkochbuch und angepasste Hell-/Dunkelansicht.',
  '21. Dezember 2026 · „Mehr“ fährt über der Navigation aus und enthält das Kochbuch. Neue Hinweise an den Reitern pulsieren.',
  '21. Dezember 2026 · Familienkochbuch im Speiseplan ergänzt. Patchnotes und Fußzeile erscheinen auch in To-Do.',
