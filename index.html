@@ -1564,6 +1564,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ '27. Dezember 2026 · Kalender: 20 neue Terminsymbole im Wilkzeit-Linienstil, auch für Serientermine.',
  '26. Dezember 2026 · Kein blauer Antippblitz mehr; Fokus und Auswahl in Wilkzeit-Farben.',
  '26. Dezember 2026 · Einheitliche Menü- und Buttonfarben, besserer Kontrast im Familienkochbuch und angepasste Hell-/Dunkelansicht.',
  '21. Dezember 2026 · „Mehr“ fährt über der Navigation aus und enthält das Kochbuch. Neue Hinweise an den Reitern pulsieren.',
@@ -4512,7 +4513,27 @@ const plannerIcons={
   work:['Arbeit','M3 7h18v13H3Zm5 0V4h8v3M3 12c5 3 13 3 18 0m-9 0v4'],
   travel:['Reise','M3 8h18v12H3Zm5 0V4h8v4M7 8v12m10-12v12'],
   shopping:['Einkauf','M2 4h3l3 11h10l3-8H6m3 13h.01m8 0h.01'],
-  rest:['Freizeit','M12 21S3 16 3 9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c0 7-9 12-9 12Z']
+  rest:['Freizeit','M12 21S3 16 3 9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c0 7-9 12-9 12Z'],
+  vocational:["Berufsschule","M2 9l10-6 10 6-10 6-10-6Zm4 3v5c3 3 9 3 12 0v-5m4-3v7"],
+  playdate:["Playdate","M4 13h7V6H4Zm9 8h7v-7h-7ZM5 17h4m-2-2v4m9-14 4 5h-8Z"],
+  dentist:["Zahnarzt","M12 5c-3-4-9-2-9 3 0 4 3 7 4 11 .5 2 2 2 3 0l2-5 2 5c1 2 2.5 2 3 0 1-4 4-7 4-11 0-5-6-7-9-3Z"],
+  haircut:["Friseur","M8 8l12 12M8 16 20 4M8 8a3 3 0 1 1-4-4 3 3 0 0 1 4 4Zm0 8a3 3 0 1 0-4 4 3 3 0 0 0 4-4Z"],
+  pickup:["Fahrdienst","M3 16v-5l3-6h12l3 6v5H3Zm0 0v3h3v-3m12 0v3h3v-3M3 11h18M7 14h.01m10 0h.01"],
+  vet:["Tierarzt","M12 12c-2 0-7 4-7 7s5 2 7 1c2 1 7 2 7-1s-5-7-7-7ZM5 8h.01M9 5h.01m6 0h.01m4 3h.01M12 2v4m-2-2h4"],
+  parents:["Elternabend","M3 3h18v13H3Zm4 17h10M12 16v4M7 8h10m-10 4h6"],
+  exam:["Prüfung","M5 3h14v18H5Zm4 5h6m-6 4 2 2 4-4m-6 8h6"],
+  study:["Lernen","M12 6C8 3 4 3 2 4v15c4-1 7 0 10 2 3-2 6-3 10-2V4c-2-1-6-1-10 2Zm0 0v15"],
+  swim:["Schwimmen","M2 19q2.5-3 5 0t5 0 5 0 5 0M2 15q2.5-3 5 0t5 0 5 0 5 0M6 13l5-6 5 4 3-1m-2-5a2 2 0 1 0-4 0 2 2 0 0 0 4 0Z"],
+  football:["Fußball","M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 6 4 3-2 5h-4l-2-5 4-3Zm0-6v6m4 3 6-2m-8 7 4 5m-8-5-4 5m2-10L2 9"],
+  cycling:["Fahrrad","M9 17a4 4 0 1 0-8 0 4 4 0 0 0 8 0Zm14 0a4 4 0 1 0-8 0 4 4 0 0 0 8 0ZM5 17l5-9 5 9H5m10 0 4-12h3M8 8h4"],
+  repairs:["Handwerk","M4 20 15 9M12 3l3 3 3-3 4 4-5 5-3-3m-9 10 2 2-2 2-3-3 3-3Z"],
+  authority:["Behörde","M2 8l10-6 10 6H2Zm2 13h16M6 10v8m6-8v8m6-8v8"],
+  home:["Haushalt","M3 11 12 3l9 8M5 10v11h14V10M9 21v-7h6v7"],
+  visit:["Besuch","M5 21V3h12v18M3 21h18m-8-9h.01m5-4h5m-2-2 2 2-2 2"],
+  sleepover:["Übernachtung","M3 5v16m18-9v9M3 18h18M3 12h18v6M7 12V8h5v4m3-8a4 4 0 0 0 6 4 4 4 0 0 1-6-4Z"],
+  holiday:["Urlaub","M2 11a10 8 0 0 1 20 0H2Zm10 0v8c0 3-4 3-4 0M12 3v-2m0 2c-4 2-5 5-5 8m5-8c4 2 5 5 5 8"],
+  party:["Feier","M4 21l3-13 9 9-12 4ZM10 3v4m7-5-2 5m6 0-4 4M9 13l3 2m4-5 4-2m-2 8 4 1"],
+  church:["Kirche","M3 21V11l5-3V5l4-3 4 3v3l5 3v10H3Zm9-19v6m-2-4h4m-5 17v-6a3 3 0 0 1 6 0v6"]
  },
  tasks:{
   family:familyPlannerIcon,
