@@ -1564,6 +1564,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ '28. Dezember 2026 · Profilmenü: Profile+, Benachrichtigungen, Profilbilder und Standortfreigabe gebündelt. Profile ohne Anmeldung können deaktiviert und reaktiviert werden; bisherige Einträge bleiben erhalten.',
  '27. Dezember 2026 · Kalender: 20 neue Terminsymbole im Wilkzeit-Linienstil, auch für Serientermine.',
  '26. Dezember 2026 · Kein blauer Antippblitz mehr; Fokus und Auswahl in Wilkzeit-Farben.',
  '26. Dezember 2026 · Einheitliche Menü- und Buttonfarben, besserer Kontrast im Familienkochbuch und angepasste Hell-/Dunkelansicht.',
@@ -1908,6 +1909,121 @@ function addProfileAppearance(frame,settings,name){
  settings.querySelector('h3')?.after(label,notes);
 }
 let editableProfiles=new Set();
+
+const profileMenuState=new WeakMap();
+function profileMenuEntry(frame){
+ let state=profileMenuState.get(frame);
+ if(!state){state={roster:[],canManage:false,loaded:false,loading:false,last:0};profileMenuState.set(frame,state)}
+ return state;
+}
+function acceptProfileRoster(frame,result){
+ if(!frame||!Array.isArray(result?.managed_profiles))return;
+ const state=profileMenuEntry(frame);
+ state.roster=result.managed_profiles.filter(entry=>typeof entry.name==='string');
+ state.canManage=result.can_manage===true;
+ state.loaded=true;state.last=Date.now();
+ if(state.canManage)for(const entry of state.roster)editableProfiles.add(entry.name);
+ scheduleFamilyUpdate(frame);
+}
+async function requestProfileRoster(frame,state){
+ if(state.loading||Date.now()-state.last<30000)return;
+ state.loading=true;state.last=Date.now();
+ try{
+  const result=await window.wilkzeitData('section',{p_section:'passive_profiles',p_revision:null,p_payload:null});
+  if(frame===familyApp.contentDocument)acceptProfileRoster(frame,result);
+ }catch{}finally{state.loading=false}
+}
+function arrangeProfileMenu(frame){
+ const state=profileMenuEntry(frame);
+ requestProfileRoster(frame,state);
+ const archived=new Set(state.roster.filter(entry=>entry.archived).map(entry=>entry.name));
+ if(state.loaded){
+  for(const button of frame.querySelectorAll('main [data-family-profile]')){
+   button.toggleAttribute('data-wz-profile-archived',archived.has(button.dataset.familyProfile));
+  }
+  for(const option of frame.querySelectorAll('select[name="assignee"] option,select[name="person"] option')){
+   const hide=archived.has(option.value)&&!option.selected;
+   if(hide&&!option.disabled){option.disabled=true;option.hidden=true;option.dataset.wzArchiveOption='';}
+   else if(!hide&&option.hasAttribute('data-wz-archive-option')){option.disabled=false;option.hidden=false;delete option.dataset.wzArchiveOption;}
+  }
+  for(const field of frame.querySelectorAll('input[name="participants"]')){
+   const label=field.closest('label');if(!label)continue;
+   const hide=archived.has(field.value)&&!field.checked;
+   label.toggleAttribute('data-wz-profile-archived',hide);
+   if(hide&&!field.disabled){field.disabled=true;field.dataset.wzArchiveOption='';}
+   else if(!hide&&field.hasAttribute('data-wz-archive-option')){field.disabled=false;delete field.dataset.wzArchiveOption;}
+  }
+ }
+ const panel=frame.querySelector('#family-profile[open]');
+ const settings=panel?.querySelector('.profile-settings');
+ if(!settings||settings.hidden)return;
+ const name=panel.querySelector('#family-profile-title')?.textContent.trim();
+ let group=settings.querySelector('[data-wz-profile-group]');
+ if(!group){
+  group=frame.createElement('details');group.dataset.wzProfileGroup='';
+  const summary=frame.createElement('summary');summary.textContent='Profile+';
+  group.append(summary);settings.querySelector('h3')?.after(group);
+  const design=settings.querySelector('[data-profile-theme]');
+  if(design)group.after(design);
+ }
+ const move=(node,target)=>{if(node&&node.parentElement!==target)target.append(node)};
+ for(const node of [...settings.children]){
+  if(node===group||node.matches('summary,h3,[data-profile-theme],.profile-music,[data-profile-logout]')||
+     (node.matches('details')&&node.querySelector('summary')?.textContent.trim()==='Was ist neu?'))continue;
+  move(node,group);
+ }
+ move(panel.querySelector('[data-add-passive-profile]'),group);
+ move(panel.querySelector('[data-profile-push]'),group);
+ move(panel.querySelector('[data-profile-logout]'),settings);
+ // Existing Android-native location and notification controls stay intact.
+ for(const node of [...panel.children]){
+  if(node===settings||node.matches('form,dl,h3,[data-profile-gallery],.family-profile-heading'))continue;
+  const header=node.querySelector(':scope > h3,:scope > h4');
+  if(header&&/^Benachrichtigungen$|^Standortfreigabe$/i.test(header.textContent.trim()))move(node,group);
+ }
+ const form=group.querySelector('#family-profile-form');
+ if(form&&!group.querySelector('[data-wz-profile-edit-label]')){
+  const title=frame.createElement('h4');title.dataset.wzProfileEditLabel='';title.textContent='Profil bearbeiten';form.before(title);
+ }
+ if(name!==activeProfileName||!state.canManage)return;
+ let management=group.querySelector('[data-wz-profile-management]');
+ if(!management){
+  management=frame.createElement('section');management.dataset.wzProfileManagement='';
+  group.insertBefore(management,group.children[1]??null);
+ }
+ const signature=JSON.stringify(state.roster);
+ if(management.dataset.signature===signature)return;
+ management.dataset.signature=signature;
+ const heading=frame.createElement('h4');heading.textContent='Familienprofile verwalten';
+ const list=frame.createElement('div');list.className='wz-profile-list';
+ const hint=frame.createElement('p');hint.className='muted';hint.textContent='Deaktivierte Profile werden ausgeblendet. Bisherige Termine und Aufgaben bleiben erhalten.';
+ const status=frame.createElement('p');status.setAttribute('role','status');
+ management.replaceChildren(heading,hint,list,status);
+ for(const entry of state.roster){
+  const row=frame.createElement('div');row.className='wz-profile-management-row';
+  const label=frame.createElement('strong');label.textContent=entry.name+(entry.archived?' · Deaktiviert':'');
+  row.append(label);
+  if(!entry.archived){
+   const edit=frame.createElement('button');edit.type='button';edit.textContent='Bearbeiten';
+   edit.addEventListener('click',()=>frame.defaultView?.openFamilyProfile?.(entry.name));
+   row.append(edit);
+  }
+  const action=frame.createElement('button');action.type='button';action.textContent=entry.archived?'Reaktivieren':'Deaktivieren';
+  action.addEventListener('click',async()=>{
+   if(!entry.archived&&!window.confirm(entry.name+' deaktivieren? Termine und Aufgaben bleiben erhalten.'))return;
+   action.disabled=true;status.textContent='Wird gespeichert …';
+   try{
+    const result=await window.wilkzeitData('section',{p_section:'passive_profiles',p_revision:0,p_payload:{name:entry.name,action:entry.archived?'restore':'archive'}});
+    if(result?.error)throw Error(result.error);
+    acceptProfileRoster(frame,result);
+    status.textContent='Gespeichert.';
+   }catch(error){status.textContent=error.message||'Änderung konnte nicht gespeichert werden.';}
+   finally{action.disabled=false}
+  });
+  row.append(action);list.append(row);
+ }
+}
+
 function applyProfileEditAccess(frame){
  const profileDialog=frame.querySelector('#family-profile');
  const name=profileDialog?.querySelector('#family-profile-title')?.textContent.trim();
@@ -5337,6 +5453,7 @@ function drawOnlineRings(){
  drawHomeProfilePhotos(frame);
  drawUpcomingProfilePhotos(frame);
  applyProfileEditAccess(frame);
+ arrangeProfileMenu(frame);
  installShoppingCategoryPicker(frame);
  installPrintButtons(frame);
  installShoppingLayout(frame);
@@ -5591,6 +5708,7 @@ body dialog>video[autoplay][playsinline]+p[role=status]{
 }
 body dialog>video[autoplay][playsinline]+p[role=status]:empty{display:none}
 `;
+ style.textContent+="\n[data-wz-profile-archived]{display:none!important}\n#family-profile [data-wz-profile-group]{border:1px solid var(--wz-border,var(--control-border));border-radius:13px;padding:12px;margin:10px 0;background:var(--wz-menu,var(--surface))}\n#family-profile [data-wz-profile-group]>summary{cursor:pointer;font-weight:750;color:var(--wz-control-ink,var(--control-ink));padding:6px 0}\n#family-profile [data-wz-profile-group][open]>summary{margin-bottom:12px}\n#family-profile [data-wz-profile-group] h4{margin:12px 0 8px;font-size:1rem}\n#family-profile .wz-profile-list{display:grid;gap:8px}\n#family-profile .wz-profile-management-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap;border-bottom:1px solid var(--wz-border,var(--control-border));padding:6px 0}\n#family-profile .wz-profile-management-row strong{flex:1 0 100%}\n#family-profile .wz-profile-management-row button{min-height:44px;font-size:.88rem}\n#family-profile [data-profile-push]{margin:14px 0}\n#family-profile [data-profile-push] h3{font-size:1rem;margin:0 0 6px}\n#family-profile [data-wz-profile-group] [data-add-passive-profile]{margin:8px 0}\n";
  frame.head.append(style);
  profileObserver=new MutationObserver(()=>scheduleFamilyUpdate(frame));
  profileObserver.observe(frame.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open','aria-current']});
@@ -5639,6 +5757,7 @@ window.wilkzeitData=async function(area,payload){
  const response=await request('/rest/v1/rpc/wilkzeit_'+area+'_sync',body,token);
  if(!response.ok)throw new Error('Speicherung gerade nicht erreichbar');
  const result=await response.json();
+ if(token===accessToken&&area==='section'&&payload?.p_section==='passive_profiles')acceptProfileRoster(familyApp.contentDocument,result);
  if(token===accessToken&&area==='section'&&Object.hasOwn(plannerIcons,payload?.p_section)){
   rememberPlannerItems(payload.p_section,result);
   const frame=familyApp.contentDocument;
@@ -6107,7 +6226,8 @@ function syncProfilePush(){
   const status=frame.createElement('p');
   status.setAttribute('role','status');
   section.append(title,toggle,status);
-  heading.after(section);
+  const settings=panel.querySelector('.profile-settings');
+  (settings?.querySelector('[data-wz-profile-group]')??settings??panel).append(section);
  }
  const toggle=section.querySelector('button');
  const status=section.querySelector('[role="status"]');
