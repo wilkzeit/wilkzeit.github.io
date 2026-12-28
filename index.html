@@ -1564,6 +1564,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ '28. Dezember 2026 · Profilmenü: Update History mittig unter Abmelden, Familienprofile unter Profil bearbeiten und + Profil unter dem letzten Familienprofil.',
  '28. Dezember 2026 · Profilmenü: Profile+, Benachrichtigungen, Profilbilder und Standortfreigabe gebündelt. Profile ohne Anmeldung können deaktiviert und reaktiviert werden; bisherige Einträge bleiben erhalten.',
  '27. Dezember 2026 · Kalender: 20 neue Terminsymbole im Wilkzeit-Linienstil, auch für Serientermine.',
  '26. Dezember 2026 · Kein blauer Antippblitz mehr; Fokus und Auswahl in Wilkzeit-Farben.',
@@ -1967,14 +1968,22 @@ function arrangeProfileMenu(frame){
   if(design)group.after(design);
  }
  const move=(node,target)=>{if(node&&node.parentElement!==target)target.append(node)};
+ const history=[...settings.querySelectorAll('details')].find(node=>node!==group&&(node.hasAttribute('data-wz-update-history')||/^(Was ist neu\?(?: \(Patchnotes\))?|Update History)$/.test(node.querySelector(':scope > summary')?.textContent.trim()||'')));
+ if(history){
+  history.dataset.wzUpdateHistory='';
+  const summary=history.querySelector(':scope > summary');
+  if(summary&&summary.textContent!=='Update History')summary.textContent='Update History';
+  move(history,settings);
+ }
  for(const node of [...settings.children]){
-  if(node===group||node.matches('summary,h3,[data-profile-theme],.profile-music,[data-profile-logout]')||
-     (node.matches('details')&&node.querySelector('summary')?.textContent.trim()==='Was ist neu?'))continue;
+  if(node===group||node===history||node.matches('summary,h3,[data-profile-theme],.profile-music,[data-profile-logout]'))continue;
   move(node,group);
  }
  move(panel.querySelector('[data-add-passive-profile]'),group);
  move(panel.querySelector('[data-profile-push]'),group);
- move(panel.querySelector('[data-profile-logout]'),settings);
+ const logout=panel.querySelector('[data-profile-logout]');
+ move(logout,settings);
+ if(logout&&history&&logout.nextElementSibling!==history)logout.after(history);
  // Existing Android-native location and notification controls stay intact.
  for(const node of [...panel.children]){
   if(node===settings||node.matches('form,dl,h3,[data-profile-gallery],.family-profile-heading'))continue;
@@ -1989,8 +1998,14 @@ function arrangeProfileMenu(frame){
  let management=group.querySelector('[data-wz-profile-management]');
  if(!management){
   management=frame.createElement('section');management.dataset.wzProfileManagement='';
-  group.insertBefore(management,group.children[1]??null);
+  group.append(management);
  }
+ const saveStatus=group.querySelector(':scope > [data-profile-status]');
+ if(form&&saveStatus&&form.nextElementSibling!==saveStatus)form.after(saveStatus);
+ const anchor=saveStatus||form;
+ if(anchor&&anchor.nextElementSibling!==management)anchor.after(management);
+ const add=group.querySelector('[data-add-passive-profile]');
+ if(add&&management.nextElementSibling!==add)management.after(add);
  const signature=JSON.stringify(state.roster);
  if(management.dataset.signature===signature)return;
  management.dataset.signature=signature;
