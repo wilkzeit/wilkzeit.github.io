@@ -1172,6 +1172,21 @@ html body main > [data-wz-home-hidden],html body main .hero [data-wz-home-hidden
 html body [data-wz-home-order-buttons] button{min-width:44px;min-height:44px;line-height:1;padding:6px;font-size:1.1rem}
 [data-wz-home-layout-status]:empty{display:none}
 /* Quick add lives below the family portraits, outside the scrolling people row. */
+/* Keep all three home quick-action button outlines outside the old rounded hero clipping. */
+html body main > .hero:has([data-wz-home-shortcuts]){
+ overflow:visible!important; border-radius:0!important; clip-path:none!important; mask:none!important;
+}
+html body main > .hero [data-wz-home-shortcuts]{
+ box-sizing:border-box;overflow:visible!important;padding:2px 2px 4px;clip-path:none!important;
+}
+html body main > .hero [data-wz-home-action]{
+ display:flex;align-items:center;justify-content:center;align-self:stretch;width:100%;margin:0;
+ background:linear-gradient(135deg,var(--wz-control),var(--wz-control-end))!important;
+ color:var(--wz-control-ink)!important;border:1px solid var(--wz-border)!important;
+ border-radius:var(--wz-radius,13px)!important;box-shadow:none;
+ overflow:visible;clip-path:none!important;mask:none!important;box-sizing:border-box;
+}
+
 body main .hero [data-wz-home-shortcuts]{
  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--wz-space-sm,8px);
  margin-top:var(--wz-space-md,12px);min-width:0;width:100%;
@@ -1705,6 +1720,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ '29. Dezember 2026 · Schnellaktionen mit vollständig geschlossenen Rahmen; Android 1.32: seitliche Schnellstarterleiste ein- und ausschaltbar in Anzeige & Bedienung.',
  '29. Dezember 2026 · Medikamente als eigener Bereich; Android 1.30: direkter Schnellzugriff mit einzelnen Symbolen und Wilkzeit-Einstellungen.',
  '29. Dezember 2026 · Wilkzeit-Logo in To-Do und Medikamentenplan vereinheitlicht.',
  '29. Dezember 2026 · Weniger unnötige Aktualisierungen beim Online-Status und effizientere Bilddarstellung.',
