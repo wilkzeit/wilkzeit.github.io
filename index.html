@@ -1152,6 +1152,22 @@ wzApplyDisplayRoot(document.documentElement);
 window.wilkzeitReducedMotion=()=>wzDisplay.reduce||matchMedia('(prefers-reduced-motion: reduce)').matches;
 </script>
 <style id="wz-design-system-20261229">
+/* Quick add lives below the family portraits, outside the scrolling people row. */
+body main .hero [data-wz-home-shortcuts]{
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--wz-space-sm,8px);
+ margin-top:var(--wz-space-md,12px);min-width:0;width:100%;
+}
+html body main .hero [data-wz-home-action]{
+ min-width:0;min-height:44px;padding:8px 4px;box-sizing:border-box;
+ font-size:var(--wz-font-small,.875rem);font-weight:700;line-height:1.3;
+ white-space:normal;overflow-wrap:anywhere;letter-spacing:normal;
+}
+html body main .hero [data-wz-home-action]:focus-visible{
+ outline:2px solid var(--wz-active,#8052b4);outline-offset:2px;
+}
+@media(max-width:300px){
+ body main .hero [data-wz-home-shortcuts]{grid-template-columns:1fr}
+}
 /* Wilkzeit: gerätebezogene Anzeigeeinstellungen, Standard bleibt unverändert. */
 html[data-wz-text-size="large"]{font-size:18px}
 html[data-wz-text-size="extra"]{font-size:20px}
@@ -1670,6 +1686,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ '29. Dezember 2026 · Startseite: + Termin, + Aufgabe und + Artikel öffnen die passenden Eingaben direkt unter den Familienprofilen.',
  '29. Dezember 2026 · Anzeige & Bedienung: Schriftgröße Standard, Groß oder Sehr groß und reduzierte Animationen pro Gerät auswählbar.',
  '29. Dezember 2026 · Einkaufsliste: Geschäftsfilter und Drei-Punkte-Menüs überlagern sich nicht mehr; Tippen außerhalb schließt das offene Menü.',
  '29. Dezember 2026 · Design: einheitliche Abstände, Schriftgrößen, Formulare, Buttons und Symbole in den Wilkzeit-Bereichen; Farben, Navigation und Funktionen bleiben erhalten.',
@@ -5626,6 +5643,69 @@ function scheduleFamilyUpdate(frame){
   if(frame===familyApp.contentDocument)drawOnlineRings();
  });
 }
+// Home shortcuts reuse the existing navigation and editors; never submit data.
+const wzHomeQuickActions=[
+ {key:'calendar',page:'Kalender',label:'Termin',aria:'Neuen Termin erstellen'},
+ {key:'task',page:'To-Do',label:'Aufgabe',aria:'Neue Aufgabe erstellen'},
+ {key:'shopping',page:'Einkaufsliste',label:'Artikel',aria:'Artikel zur Einkaufsliste hinzufügen'}
+];
+function wzOpenHomeQuickAction(frame,key){
+ if(!accessToken||frame!==familyApp.contentDocument||!checkIdle())return;
+ const action=wzHomeQuickActions.find(item=>item.key===key);
+ if(!action)return;
+ const nav=frame.querySelector('nav button[data-page="'+action.page+'"]');
+ if(!nav||nav.disabled)return;
+ nav.click();
+ // The existing navigation renders its view synchronously.
+ const main=frame.querySelector('main');
+ if(!main)return;
+ if(key==='calendar'){
+  if(main.querySelector('h1')?.textContent.trim()!=='Kalender')return;
+  const today=[...main.querySelectorAll('button[data-day]')].find(button=>button.textContent.trim()==='Heute');
+  today?.click();
+  installCalendarMenu(frame);
+  arrangeCalendarScreens(frame);
+  main.querySelector('[data-calendar-create]')?.click();
+ }else if(key==='task'){
+  main.querySelector('.td-ui [data-td-action="add"]')?.click();
+ }else if(key==='shopping'){
+  // Perform the same synchronous enhancements as the normal shopping view,
+  // then focus the retained input after the layout has moved it.
+  installShoppingCategoryPicker(frame);
+  installPrintButtons(frame);
+  installShoppingLayout(frame);
+  installShoppingFavorites(frame);
+  installInStore(frame);
+  arrangeShoppingScreen(frame);
+  const title=main.querySelector('form#shopping [name="title"]');
+  if(title&&!title.disabled){
+   title.scrollIntoView({block:'center',behavior:'instant'});
+   title.focus({preventScroll:true});
+  }
+ }
+}
+function installHomeQuickActions(frame){
+ if(!accessToken||frame!==familyApp.contentDocument)return;
+ const hero=frame.querySelector('main > .hero');
+ const people=hero?.querySelector('.people');
+ if(!people||hero.querySelector('[data-wz-home-shortcuts]'))return;
+ const holder=frame.createElement('div');
+ holder.dataset.wzHomeShortcuts='';
+ holder.setAttribute('role','group');
+ holder.setAttribute('aria-label','Schnell hinzufügen');
+ for(const action of wzHomeQuickActions){
+  if(!frame.querySelector('nav button[data-page="'+action.page+'"]:not(:disabled)'))continue;
+  const button=frame.createElement('button');
+  button.type='button';
+  button.className='secondary';
+  button.dataset.wzHomeAction=action.key;
+  button.setAttribute('aria-label',action.aria);
+  button.textContent='+ '+action.label;
+  button.onclick=()=>wzOpenHomeQuickAction(frame,action.key);
+  holder.append(button);
+ }
+ if(holder.childElementCount)people.after(holder);
+}
 function drawOnlineRings(){
  syncProfilePush();
  const frame=familyApp.contentDocument;
@@ -5633,6 +5713,7 @@ function drawOnlineRings(){
  attachFamilyWordmark(frame);
  rememberFamilyTab(frame);
  drawHomeProfilePhotos(frame);
+ installHomeQuickActions(frame);
  drawUpcomingProfilePhotos(frame);
  applyProfileEditAccess(frame);
  arrangeProfileMenu(frame);
