@@ -682,6 +682,12 @@ main[data-shopping-screen] [data-shopping-list-menu-options]{
  border-radius:12px;background:var(--card,#fff);box-shadow:0 8px 18px #3a245832;
 }
 main[data-shopping-screen] [data-shopping-list-menu-options]>button{width:100%;margin:0;text-align:start;white-space:normal}
+/* Einkauf: geschlossene Aktionsmenüs haben keine Vordergrund-Ebene. */
+main[data-shopping-screen] [data-shopping-quick-actions] > [data-shopping-actions]:not([open]){z-index:auto}
+main[data-shopping-screen] [data-shopping-store-menu][open]{position:relative;z-index:20}
+main[data-shopping-screen] [data-shopping-store-menu]:not([open])>div,
+main[data-shopping-screen] [data-shopping-actions]:not([open])>[data-shopping-list-menu-options],
+main[data-shopping-screen] [data-shopping-item-menu]:not([open])>[data-shopping-article-actions]{display:none!important}
 [data-chat-web-link]{color:inherit;text-decoration:underline;overflow-wrap:anywhere}
 footer[data-family-footer]{margin-block-start:12px;padding-block-start:8px}
 [data-cookbook-open]{width:100%;text-align:left}
@@ -1626,6 +1632,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ '29. Dezember 2026 · Einkaufsliste: Geschäftsfilter und Drei-Punkte-Menüs überlagern sich nicht mehr; Tippen außerhalb schließt das offene Menü.',
  '29. Dezember 2026 · Design: einheitliche Abstände, Schriftgrößen, Formulare, Buttons und Symbole in den Wilkzeit-Bereichen; Farben, Navigation und Funktionen bleiben erhalten.',
  '29. Dezember 2026 · Medikamente: persönlicher Plan mit Einnahmebestätigung, Verlauf, Vorrat, Freigabe und Android-Erinnerungen.',
  '28. Dezember 2026 · Startseite: unveränderte Profile und Terminkarten bleiben erhalten; kurze lautlose PatThera-Lab-Bausteine nur bei der ersten Datenaktualisierung.',
@@ -3359,7 +3366,38 @@ function addShoppingStoreOptions(select,names){
   select.add(new select.ownerDocument.defaultView.Option(name,name));
  }
 }
+// Alle Einkaufspopups teilen dieselbe Schliesslogik, auch nach einem Listen-Render.
+const shoppingPopupFrames=new WeakSet();
+function installShoppingPopupDismissal(frame){
+ if(shoppingPopupFrames.has(frame))return;
+ shoppingPopupFrames.add(frame);
+ const selector='main[data-shopping-screen] details:is([data-shopping-store-menu],[data-shopping-actions],[data-shopping-item-menu])';
+ const opened=()=>[...frame.querySelectorAll(selector+'[open]')];
+ const closeOthers=keep=>{for(const menu of opened())if(menu!==keep)menu.open=false};
+ // Vor dem nativen Aufklappen eines summary die anderen Popups schliessen.
+ frame.addEventListener('click',event=>{
+  const inside=event.target?.closest?.(selector);
+  if(opened().length)closeOthers(inside);
+ },true);
+ // Auch programmatisch geoeffnete Menues bekommen exklusiv den Vordergrund.
+ frame.addEventListener('toggle',event=>{
+  const menu=event.target;
+  if(menu?.open&&menu.matches?.(selector))closeOthers(menu);
+ },true);
+ frame.addEventListener('keydown',event=>{
+  if(event.key!=='Escape')return;
+  const menus=opened();
+  if(!menus.length)return;
+  const active=event.target?.closest?.(selector);
+  const menu=menus.includes(active)?active:menus[menus.length-1];
+  closeOthers(null);
+  menu.querySelector('summary')?.focus({preventScroll:true});
+  event.preventDefault();
+  event.stopPropagation();
+ },true);
+}
 function installShoppingStoreMenu(frame,form,state){
+ installShoppingPopupDismissal(frame);
  const {filter}=state;
  const extra=shoppingExtraStores();
  addShoppingStoreOptions(shoppingStoreInput(form),extra);
