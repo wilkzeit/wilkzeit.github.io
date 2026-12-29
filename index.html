@@ -1698,6 +1698,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ '29. Dezember 2026 · Weniger unnötige Aktualisierungen beim Online-Status und effizientere Bilddarstellung.',
  '29. Dezember 2026 · Startseite individuell anpassen: Karten und Schnellaktionen ein- oder ausblenden, Karten verschieben und Standard wiederherstellen; pro Profil und Gerät.',
  '29. Dezember 2026 · Startseite: + Termin, + Aufgabe und + Artikel öffnen die passenden Eingaben direkt unter den Familienprofilen.',
  '29. Dezember 2026 · Anzeige & Bedienung: Schriftgröße Standard, Groß oder Sehr groß und reduzierte Animationen pro Gerät auswählbar.',
@@ -2086,11 +2087,14 @@ function profileMenuEntry(frame){
 function acceptProfileRoster(frame,result){
  if(!frame||!Array.isArray(result?.managed_profiles))return;
  const state=profileMenuEntry(frame);
- state.roster=result.managed_profiles.filter(entry=>typeof entry.name==='string');
- state.canManage=result.can_manage===true;
+ const roster=result.managed_profiles.filter(entry=>typeof entry.name==='string');
+ const canManage=result.can_manage===true;
+ const changed=!state.loaded||state.canManage!==canManage||JSON.stringify(state.roster)!==JSON.stringify(roster);
+ state.roster=roster;
+ state.canManage=canManage;
  state.loaded=true;state.last=Date.now();
  if(state.canManage)for(const entry of state.roster)editableProfiles.add(entry.name);
- scheduleFamilyUpdate(frame);
+ if(changed)scheduleFamilyUpdate(frame);
 }
 async function requestProfileRoster(frame,state){
  if(state.loading||Date.now()-state.last<30000)return;
@@ -2229,11 +2233,11 @@ function drawHomeProfilePhotos(frame){
   button.classList.toggle('wilkzeit-home-online',onlineNames.has(button.dataset.familyProfile));
   const photo=homeProfiles[button.dataset.familyProfile]?.photo;
   const image=button.querySelector(':scope > .wilkzeit-home-avatar');
+  if(typeof photo==='string'&&image?.getAttribute('src')===photo)continue;
   if(typeof photo!=='string'||!/^data:image\/webp;base64,[A-Za-z0-9+/=]+$/.test(photo)){
    image?.remove();
    continue;
   }
-  if(image?.getAttribute('src')===photo)continue;
   const avatar=image??frame.createElement('img');
   avatar.className='wilkzeit-home-avatar';
   avatar.alt='';
@@ -2241,6 +2245,7 @@ function drawHomeProfilePhotos(frame){
   avatar.height=30;
   avatar.hidden=false;
   avatar.onerror=()=>{avatar.hidden=true};
+  avatar.decoding='async';
   avatar.src=photo;
   if(!image)button.prepend(avatar);
  }
@@ -2249,13 +2254,14 @@ function drawUpcomingProfilePhotos(frame){
  for(const badge of frame.querySelectorAll('[data-home-event-person]')){
   const photo=homeProfiles[badge.dataset.homeEventPerson]?.photo;
   const image=badge.querySelector('img');
+  if(typeof photo==='string'&&image?.getAttribute('src')===photo)continue;
   if(typeof photo!=='string'||!/^data:image\/webp;base64,[A-Za-z0-9+/=]+$/.test(photo)){
    image?.remove();
    continue;
   }
-  if(image?.getAttribute('src')===photo)continue;
   const avatar=image??frame.createElement('img');
   avatar.alt='';
+  avatar.decoding='async';
   avatar.src=photo;
   if(!image)badge.prepend(avatar);
  }
@@ -3098,6 +3104,7 @@ function decorateGallery(frame){
   const image=figure.querySelector('img.photo');
   const caption=figure.querySelector('figcaption');
   if(!image||!caption)continue;
+  image.loading='lazy';image.decoding='async';
   const legacyTitle=caption.querySelector(':scope > strong');
   const rawTitle=legacyTitle?.textContent.trim()??'';
   const entries=entriesByImage.get(image.getAttribute('src'))??[];
@@ -5899,6 +5906,11 @@ function drawOnlineRings(){
  }
  installFamilyTyping(frame);
  frame.defaultView?.wilkzeitUpdateUpcoming?.();
+ wzPaintPresence(frame);
+}
+function wzPaintPresence(frame){
+ if(!frame)return;
+ for(const button of frame.querySelectorAll('.hero [data-family-profile]'))button.classList.toggle('wilkzeit-home-online',onlineNames.has(button.dataset.familyProfile));
  for(const button of frame.querySelectorAll('button, [role="button"]')){
   setOnlineDot(button,button.textContent.trim());
  }
@@ -6139,13 +6151,14 @@ function syncPresence(){
    if(accessToken!==token||!Array.isArray(members))return;
    onlineNames=new Set(members.filter(member=>member.online).map(member=>member.name));
    lastSeenByName=new Map(members.map(member=>[member.name,member.last_seen_at]));
-   drawOnlineRings();
+   const frame=familyApp.contentDocument;
+   if(frame&&!document.hidden){wzPaintPresence(frame);requestProfileRoster(frame,profileMenuEntry(frame));}
   })
   .finally(()=>{if(presenceRequest===pending)presenceRequest=undefined});
  presenceRequest=pending;
 }
 familyApp.addEventListener('load',watchProfileRings);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncPresence()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){syncPresence();const frame=familyApp.contentDocument;if(frame&&accessToken)scheduleFamilyUpdate(frame)}});
 async function request(path,body,token,method='POST'){
  return fetch(project+path,{
   method,
