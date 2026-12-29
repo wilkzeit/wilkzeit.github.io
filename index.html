@@ -1152,6 +1152,18 @@ wzApplyDisplayRoot(document.documentElement);
 window.wilkzeitReducedMotion=()=>wzDisplay.reduce||matchMedia('(prefers-reduced-motion: reduce)').matches;
 </script>
 <style id="wz-design-system-20261229">
+/* Personal home preferences hide presentation only and never remove entries. */
+html body main > [data-wz-home-hidden],html body main .hero [data-wz-home-hidden]{display:none!important}
+[data-wz-home-settings]{border:1px solid var(--wz-border,var(--control-border));border-radius:var(--wz-radius,13px);padding:12px;margin:10px 0;background:var(--wz-menu,var(--surface))}
+[data-wz-home-settings]>summary{cursor:pointer;font-weight:750;color:var(--wz-control-ink,var(--control-ink));padding:6px 0}
+[data-wz-home-settings] p,[data-wz-home-settings] small{font-size:.875rem;line-height:1.45;color:var(--muted,var(--ink))}
+[data-wz-home-order]{display:grid;gap:6px;margin:10px 0}
+[data-wz-home-order-row]{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 0;border-bottom:1px solid var(--wz-border,var(--line));flex-wrap:wrap}
+[data-wz-home-order-row]>label,[data-wz-home-shortcut-setting]{display:flex;align-items:center;gap:8px;flex:1;min-width:0;line-height:1.4;overflow-wrap:anywhere}
+[data-wz-home-settings] input[type=checkbox]{width:22px;height:22px;flex:none;accent-color:var(--wz-active,#6545a4)}
+[data-wz-home-order-buttons]{display:flex;gap:4px;flex:none;margin-inline-start:auto}
+html body [data-wz-home-order-buttons] button{min-width:44px;min-height:44px;line-height:1;padding:6px;font-size:1.1rem}
+[data-wz-home-layout-status]:empty{display:none}
 /* Quick add lives below the family portraits, outside the scrolling people row. */
 body main .hero [data-wz-home-shortcuts]{
  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--wz-space-sm,8px);
@@ -1686,6 +1698,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ '29. Dezember 2026 · Startseite individuell anpassen: Karten und Schnellaktionen ein- oder ausblenden, Karten verschieben und Standard wiederherstellen; pro Profil und Gerät.',
  '29. Dezember 2026 · Startseite: + Termin, + Aufgabe und + Artikel öffnen die passenden Eingaben direkt unter den Familienprofilen.',
  '29. Dezember 2026 · Anzeige & Bedienung: Schriftgröße Standard, Groß oder Sehr groß und reduzierte Animationen pro Gerät auswählbar.',
  '29. Dezember 2026 · Einkaufsliste: Geschäftsfilter und Drei-Punkte-Menüs überlagern sich nicht mehr; Tippen außerhalb schließt das offene Menü.',
@@ -2034,7 +2047,7 @@ function loadProfileTheme(){
 function addProfileAppearance(frame,settings,name){
  if(!settings||name!==activeProfileName)return;
  const existingTheme=settings.querySelector('[data-profile-theme]');
- if(existingTheme){installDisplayOptions(frame,settings,existingTheme);return;}
+ if(existingTheme){installDisplayOptions(frame,settings,existingTheme);installHomeLayoutOptions(frame,settings,settings.querySelector('[data-wz-accessibility]')??existingTheme);return;}
  const label=frame.createElement('label');
  label.dataset.profileTheme='';
  label.textContent='Design ';
@@ -2060,7 +2073,7 @@ function addProfileAppearance(frame,settings,name){
  notes.append(title,text);
  appendWebReleaseNotes(notes);
  settings.querySelector('h3')?.after(label,notes);
- if(label.isConnected)installDisplayOptions(frame,settings,label);
+ if(label.isConnected){installDisplayOptions(frame,settings,label);installHomeLayoutOptions(frame,settings,settings.querySelector('[data-wz-accessibility]')??label);}
 }
 let editableProfiles=new Set();
 
@@ -2129,7 +2142,7 @@ function arrangeProfileMenu(frame){
   move(history,settings);
  }
  for(const node of [...settings.children]){
-  if(node===group||node===history||node.matches('summary,h3,[data-profile-theme],[data-wz-accessibility],.profile-music,[data-profile-logout]'))continue;
+  if(node===group||node===history||node.matches('summary,h3,[data-profile-theme],[data-wz-accessibility],[data-wz-home-settings],.profile-music,[data-profile-logout]'))continue;
   move(node,group);
  }
  move(panel.querySelector('[data-add-passive-profile]'),group);
@@ -5684,6 +5697,142 @@ function wzOpenHomeQuickAction(frame,key){
   }
  }
 }
+// Home layout is a presentation preference only, scoped to the signed-in profile.
+const wzHomeLayoutCards=[
+ ['upcoming','Nächste Termine'],
+ ['meal','Heute auf dem Speiseplan'],
+ ['medication','Medikamenteneinnahme'],
+ ['tasks','Anstehende Aufgaben'],
+ ['gallery','Bildergalerie']
+];
+const wzHomeLayoutKeys=wzHomeLayoutCards.map(([key])=>key);
+const wzHomeLayoutCache=new Map();
+function wzNormalizeHomeLayout(raw){
+ const input=Array.isArray(raw?.order)?raw.order:[];
+ const order=[...new Set(input.filter(key=>wzHomeLayoutKeys.includes(key)))];
+ for(const key of wzHomeLayoutKeys)if(!order.includes(key))order.push(key);
+ return {order,ordered:raw?.ordered===true,hidden:wzHomeLayoutKeys.filter(key=>Array.isArray(raw?.hidden)&&raw.hidden.includes(key)),shortcuts:raw?.shortcuts!==false};
+}
+function wzHomeLayoutKey(){
+ return calendarOwner?'wilkzeit.home-layout.v1.'+calendarOwner:'';
+}
+function wzReadHomeLayout(){
+ const key=wzHomeLayoutKey();
+ if(!key)return wzNormalizeHomeLayout(null);
+ if(!wzHomeLayoutCache.has(key)){
+  let raw=null;
+  try{raw=JSON.parse(localStorage.getItem(key)||'null')}catch{}
+  wzHomeLayoutCache.set(key,wzNormalizeHomeLayout(raw));
+ }
+ return wzHomeLayoutCache.get(key);
+}
+function wzSaveHomeLayout(frame,next){
+ const key=wzHomeLayoutKey();
+ if(!key||!accessToken||frame!==familyApp.contentDocument)return false;
+ const value=wzNormalizeHomeLayout(next);
+ wzHomeLayoutCache.set(key,value);
+ let persisted=true;
+ try{localStorage.setItem(key,JSON.stringify(value))}catch{persisted=false}
+ wzApplyHomeLayout(frame);
+ return persisted;
+}
+function wzHomeCardKey(node){
+ if(node.matches('.upcoming'))return 'upcoming';
+ if(node.matches('.wilkzeit-today-meal'))return 'meal';
+ if(node.matches('[data-wz-med-home],.wz-med-home'))return 'medication';
+ if(node.matches('[data-home-task-preview]')||node.querySelector('.heading h2')?.textContent.trim()==='Anstehende Aufgaben')return 'tasks';
+ if(node.querySelector('.gallery'))return 'gallery';
+ return '';
+}
+function wzSetHomeHidden(node,hidden){
+ if(node&&node.hasAttribute('data-wz-home-hidden')!==hidden)node.toggleAttribute('data-wz-home-hidden',hidden);
+}
+function wzApplyHomeLayout(frame){
+ if(!accessToken||frame!==familyApp.contentDocument)return;
+ const main=frame.querySelector('main');
+ const hero=main?.querySelector(':scope > .hero');
+ if(!hero)return;
+ const prefs=wzReadHomeLayout();
+ wzSetHomeHidden(hero.querySelector('[data-wz-home-shortcuts]'),!prefs.shortcuts);
+ // Only known direct home sections are touched. Keep all original DOM nodes.
+ const cards=()=>[...main.children].map(node=>({key:wzHomeCardKey(node),node})).filter(entry=>entry.key);
+ let entries=cards();
+ for(const {key,node} of entries)wzSetHomeHidden(node,prefs.hidden.includes(key));
+ // Unconfigured profiles keep the exact existing layout. Once the user chooses
+ // an order, swap only known card slots and preserve other sections in place.
+ if(!prefs.ordered)return;
+ const ordered=entries.slice().sort((a,b)=>prefs.order.indexOf(a.key)-prefs.order.indexOf(b.key));
+ for(let i=0;i<ordered.length;i++){
+  const current=entries[i].node,wanted=ordered[i].node;
+  if(current===wanted)continue;
+  const after=wanted.nextSibling;
+  main.insertBefore(wanted,current);
+  if(current.nextSibling!==after)main.insertBefore(current,after);
+  entries=cards();
+ }
+}
+function installHomeLayoutOptions(frame,settings,anchor){
+ if(!anchor||!wzHomeLayoutKey()||settings.querySelector('[data-wz-home-settings]'))return;
+ const profileKey=wzHomeLayoutKey();
+ const panel=frame.createElement('details');
+ panel.dataset.wzHomeSettings='';
+ panel.innerHTML='<summary>Startseite anpassen</summary><p>Lege fest, welche Karten auf deiner Startseite erscheinen. Termine, Medikamente und Erinnerungen bleiben auch bei ausgeblendeten Karten erhalten.</p><label data-wz-home-shortcut-setting><input type="checkbox"> Schnellaktionen anzeigen</label><div data-wz-home-order aria-label="Reihenfolge der Startseitenkarten"></div><button type="button" class="secondary" data-wz-home-reset>Standard wiederherstellen</button><p data-wz-home-layout-status role="status"></p><small>Die Einstellung gilt für dein Profil auf diesem Gerät.</small>';
+ const list=panel.querySelector('[data-wz-home-order]');
+ const shortcut=panel.querySelector('[data-wz-home-shortcut-setting] input');
+ const status=panel.querySelector('[data-wz-home-layout-status]');
+ const rows=new Map();
+ function refresh(){
+  const prefs=wzReadHomeLayout();
+  shortcut.checked=prefs.shortcuts;
+  let cursor=list.firstElementChild;
+  for(const [index,key] of prefs.order.entries()){
+   const {row,check,up,down}=rows.get(key);
+   check.checked=!prefs.hidden.includes(key);
+   up.disabled=index===0;down.disabled=index===prefs.order.length-1;
+   if(row!==cursor)list.insertBefore(row,cursor);
+   cursor=row.nextElementSibling;
+  }
+ }
+ function update(next){
+  if(profileKey!==wzHomeLayoutKey()||!accessToken||frame!==familyApp.contentDocument||!checkIdle())return;
+  const saved=wzSaveHomeLayout(frame,next);
+  refresh();
+  status.textContent=saved?'Gespeichert.':'Nur für diese Sitzung übernommen. Gerätespeicher nicht verfügbar.';
+ }
+ function move(key,step,button){
+  const prefs=wzReadHomeLayout(),order=prefs.order.slice(),from=order.indexOf(key),to=from+step;
+  if(to<0||to>=order.length)return;
+  [order[from],order[to]]=[order[to],order[from]];
+  update({...prefs,order,ordered:true});
+  // Keep the keyboard position usable even when the moved button reaches an edge.
+  const row=rows.get(key);
+  (button.disabled?(step<0?row.down:row.up):button).focus({preventScroll:true});
+ }
+ for(const [key,label] of wzHomeLayoutCards){
+  const row=frame.createElement('div');row.dataset.wzHomeOrderRow=key;
+  const caption=frame.createElement('label');
+  const check=frame.createElement('input');check.type='checkbox';
+  caption.append(check,frame.createTextNode(label));
+  const controls=frame.createElement('div');controls.dataset.wzHomeOrderButtons='';
+  const up=frame.createElement('button'),down=frame.createElement('button');
+  for(const [button,step,text,direction] of [[up,-1,'↑','nach oben'],[down,1,'↓','nach unten']]){
+   button.type='button';button.className='secondary';button.textContent=text;
+   button.setAttribute('aria-label',label+' '+direction+' verschieben');
+   button.onclick=()=>move(key,step,button);
+   controls.append(button);
+  }
+  check.onchange=()=>{
+   const prefs=wzReadHomeLayout(),hidden=prefs.hidden.filter(item=>item!==key);
+   if(!check.checked)hidden.push(key);
+   update({...prefs,hidden});
+  };
+  row.append(caption,controls);rows.set(key,{row,check,up,down});
+ }
+ shortcut.onchange=()=>update({...wzReadHomeLayout(),shortcuts:shortcut.checked});
+ panel.querySelector('[data-wz-home-reset]').onclick=()=>update({...wzNormalizeHomeLayout(null),ordered:true});
+ refresh();
+ anchor.after(panel);
+}
 function installHomeQuickActions(frame){
  if(!accessToken||frame!==familyApp.contentDocument)return;
  const hero=frame.querySelector('main > .hero');
@@ -5714,6 +5863,7 @@ function drawOnlineRings(){
  rememberFamilyTab(frame);
  drawHomeProfilePhotos(frame);
  installHomeQuickActions(frame);
+ wzApplyHomeLayout(frame);
  drawUpcomingProfilePhotos(frame);
  applyProfileEditAccess(frame);
  arrangeProfileMenu(frame);
