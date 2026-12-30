@@ -1456,6 +1456,12 @@ html body:has(main[data-calendar-modern]) header.top [data-wilkzeit-wordmark].wz
 .wzb-block-phase>div{width:94%;text-align:center}
 .wzb-blocks{margin:auto}
 @media(max-height:500px){.wzb-values-phase{padding:5vh 18% 0;gap:3px}.wzb-values-phase div{font-size:.9rem}.wzb-values-phase h2{font-size:1rem}.wzb-load-word{font-size:1rem}.wzb-loading-layout .wzb-mark,.wzb-intro-stage .wzb-mark{width:min(72%,360px)}}
+[data-wz-assistant] .wza-speech-controls{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;margin-top:8px}
+[data-wz-assistant] .wza-mic{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:8px 12px;max-width:100%;white-space:normal}
+[data-wz-assistant] .wza-mic svg{width:20px;height:20px;flex:none}
+[data-wz-assistant] .wza-speech-status{margin:0;color:var(--ink);font-size:.84rem;overflow-wrap:anywhere}
+[data-wz-assistant] .wza-speech-note{grid-column:1/-1;color:var(--muted,var(--ink));font-size:.8rem;line-height:1.35}
+@media(max-width:340px){[data-wz-assistant] .wza-speech-controls{grid-template-columns:1fr}[data-wz-assistant] .wza-mic{justify-self:start}}
 </style></head>
 <body>
 <div id="family-loading" role="status" aria-label="Wilkzeit wird geladen"></div>
@@ -1893,6 +1899,7 @@ function installPrintButtons(frame){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 // Update this list with every user-visible web release. Android build notes keep their own version number.
 const webReleaseNotes=[
+ '30. Dezember 2026 · Spracheingabe im Wilkzeit-Assistenten: freiwillig lokal, Text prüfen, Formulare ausdrücklich öffnen und selbst speichern. Kein Cloud-Fallback.',
  '30. Dezember 2026 · Neues Wilkzeit-Design: Familien-Uhr-Logo, Slogan, WA-Assistentlogo, persönliche Logo-Extras, neues Intro und Ladebildschirm sowie Über Wilkzeit.',
  '29. Dezember 2026 · Offline-Abgleich: Einkaufsänderungen in der lokalen Warteschlange und Aufgaben in der offenen Sitzung. Synchronisierungsstatus, sichere Konfliktprüfung und gezieltes Verwerfen lokaler Änderungen.',
  '29. Dezember 2026 · Benachrichtigungszentrale: aktuelle Hinweise aus Chat, Kalender, Aufgaben, Einkauf und weiteren berechtigten Bereichen gebündelt über die Glocke. System-Push bleibt unverändert.',
@@ -6041,12 +6048,106 @@ function wzAssistantNavigate(frame,route){
  if(!button||button.disabled)return false;
  button.click();return true;
 }
+/* A voice command is editable text only. Local recognition is explicitly required. */
+let wzSpeechRun=null;
+function wzSpeechCommand(raw){
+ const text=String(raw??'').trim().slice(0,160);
+ const match=text.match(/^(termin|aufgabe|artikel)\s+(?:hinzufügen|hinzufuegen|erstellen|anlegen)(?:\s*[:–—-]\s*|\s+)(.+)$/iu);
+ if(!match)return {topic:wzAssistantIntent(text),title:''};
+ const topic={termin:'addCalendar',aufgabe:'addTask',artikel:'addShopping'}[match[1].toLowerCase()];
+ return {topic,title:match[2].trim().slice(0,100)};
+}
+function wzSpeechPrefill(frame,route,title){
+ if(!title||!accessToken||frame!==familyApp.contentDocument||!checkIdle())return false;
+ const selector={addCalendar:'[data-calendar-modern-form] [name="title"]',addTask:'.td-dialog[open] [name="title"]',addShopping:'main form#shopping [name="title"]'}[route];
+ const field=selector&&frame.querySelector(selector);
+ // Only a new, empty editor can be seeded; no action ever submits the form.
+ if(!field||field.disabled||field.readOnly||field.value.trim())return false;
+ const length=field.maxLength>0?Math.min(100,field.maxLength):100;
+ field.value=title.slice(0,length);
+ field.dispatchEvent(new frame.defaultView.Event('input',{bubbles:true}));
+ return true;
+}
+function wzSpeechCancel(message='Spracheingabe beendet.'){
+ const run=wzSpeechRun;if(!run)return;
+ wzSpeechRun=null;clearTimeout(run.timer);clearInterval(run.guard);
+ document.removeEventListener('visibilitychange',run.hidden);
+ try{run.cancel?.();}catch{}
+ if(run.button.isConnected){run.button.setAttribute('aria-pressed','false');run.button.setAttribute('aria-label','Spracheingabe starten');run.label.textContent='Sprechen';run.status.textContent=message;}
+}
+function wzSpeechMessage(error){
+ const types={'not-allowed':'Mikrofon wurde nicht freigegeben. Du kannst weiterhin tippen.','service-not-allowed':'Lokale Spracherkennung ist nicht freigegeben.','audio-capture':'Kein Mikrofon verfügbar.','no-speech':'Nichts verstanden. Versuche es erneut oder tippe.','language-not-supported':'Deutsch ist lokal nicht verfügbar. Bitte tippe.','network':'Lokale Spracherkennung nicht verfügbar. Bitte tippe.','aborted':'Spracheingabe beendet.'};
+ return types[error]||'Lokale Spracherkennung nicht verfügbar. Bitte tippe.';
+}
+function wzSpeechIsCurrent(run){return wzSpeechRun===run&&run.token===accessToken&&run.owner===calendarOwner&&run.frame===familyApp.contentDocument&&run.button.isConnected&&run.button.closest('details')?.open&&!document.hidden&&checkIdle(false);}
+async function wzSpeechStart(frame,panel,button,status,label){
+ if(wzSpeechRun){wzSpeechCancel();return;}
+ if(!accessToken||frame!==familyApp.contentDocument||!checkIdle(false)||document.hidden)return;
+ const input=panel.querySelector('#wza-question');
+ if(!input)return;
+ const run={frame,token:accessToken,owner:calendarOwner,button,status,label,hidden:()=>{if(document.hidden)wzSpeechCancel();}};
+ wzSpeechRun=run;
+ button.setAttribute('aria-pressed','true');button.setAttribute('aria-label','Spracheingabe beenden');label.textContent='Abbrechen';status.textContent='Lokale Spracherkennung wird geprüft …';
+ document.addEventListener('visibilitychange',run.hidden);
+ run.timer=setTimeout(()=>{if(wzSpeechRun===run)wzSpeechCancel('Zeitlimit erreicht. Bitte erneut versuchen oder tippen.');},25000);
+ run.guard=setInterval(()=>{if(wzSpeechRun===run&&!wzSpeechIsCurrent(run))wzSpeechCancel();},200);
+ function receive(state,text){
+  if(!wzSpeechIsCurrent(run)){if(wzSpeechRun===run)wzSpeechCancel();return;}
+  if(state==='started'){status.textContent='Ich höre zu …';return;}
+  if(state==='result'){
+   const transcript=String(text??'').trim().slice(0,160);
+   if(!transcript){wzSpeechCancel('Nichts verstanden. Bitte erneut versuchen oder tippen.');return;}
+   // Set text only; neither submit nor navigate from any recognition callback.
+   input.value=transcript;
+   input.dispatchEvent(new frame.defaultView.Event('input',{bubbles:true}));
+   wzSpeechCancel('Erkannt. Prüfe den Text und tippe auf Fragen.');return;
+  }
+  wzSpeechCancel(String(text||'Lokale Spracherkennung nicht verfügbar. Bitte tippe.').slice(0,180));
+ }
+ try{
+  if(typeof window.wzNativeAssistantSpeech==='function'){
+   const session=window.wzNativeAssistantSpeech(receive);
+   if(session){run.cancel=()=>session.cancel();return;}
+  }
+  const Ctor=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!Ctor||typeof Ctor.available!=='function'||!('processLocally' in Ctor.prototype)){
+   wzSpeechCancel('Dieser Browser unterstützt keine nachweislich lokale Spracherkennung. Bitte tippe.');return;
+  }
+  const support=await Ctor.available({langs:['de-DE'],processLocally:true});
+  if(!wzSpeechIsCurrent(run)){if(wzSpeechRun===run)wzSpeechCancel();return;}
+  if(support!=='available'){wzSpeechCancel('Deutsch ist lokal nicht installiert. Bitte tippe.');return;}
+  const rec=new Ctor();
+  rec.processLocally=true;
+  if(rec.processLocally!==true){wzSpeechCancel('Lokale Spracherkennung nicht verfügbar. Bitte tippe.');return;}
+  rec.lang='de-DE';rec.interimResults=false;rec.continuous=false;rec.maxAlternatives=1;
+  run.cancel=()=>{rec.onresult=rec.onerror=rec.onend=rec.onstart=null;rec.abort();};
+  rec.onstart=()=>receive('started');
+  rec.onresult=e=>receive('result',e.results?.[0]?.[0]?.transcript);
+  rec.onerror=e=>receive('error',wzSpeechMessage(e.error));
+  rec.onend=()=>{if(wzSpeechRun===run)wzSpeechCancel('Spracheingabe beendet. Bitte erneut versuchen oder tippen.');};
+  rec.start();
+ }catch{if(wzSpeechRun===run)wzSpeechCancel('Lokale Spracherkennung konnte nicht gestartet werden. Bitte tippe.');}
+}
+function wzSpeechInstall(frame,panel){
+ if(panel.querySelector('[data-wza-speech]'))return;
+ const form=panel.querySelector('[data-wza-form]'),input=form?.querySelector('#wza-question');if(!input)return;
+ const button=frame.createElement('button');button.type='button';button.className='secondary wza-mic';button.dataset.wzaSpeech='';button.setAttribute('aria-label','Spracheingabe starten');button.setAttribute('aria-pressed','false');
+ button.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-3 0h6"/></svg><span>Sprechen</span>';
+ const label=button.querySelector('span'),status=frame.createElement('p');status.className='wza-speech-status';status.setAttribute('role','status');
+ const info=frame.createElement('small');info.className='wza-speech-note';info.textContent='Nur mit Mikrofonfreigabe und lokaler Spracherkennung. Keine Audioübertragung durch Wilkzeit. Beispiel: „Artikel hinzufügen: Milch“. Erkannte Texte zuerst prüfen.';
+ const region=frame.createElement('div');region.className='wza-speech-controls';region.append(button,status,info);form.after(region);
+ button.addEventListener('click',e=>{if(e.isTrusted)void wzSpeechStart(frame,panel,button,status,label);});
+ panel.querySelector('details').addEventListener('toggle',e=>{if(!e.target.open&&wzSpeechRun?.frame===frame)wzSpeechCancel();});
+ input.addEventListener('input',e=>{if(e.isTrusted&&wzSpeechRun?.frame===frame&&input===frame.activeElement)wzSpeechCancel('Spracheingabe beendet.');});
+ form.addEventListener('submit',()=>{if(wzSpeechRun?.frame===frame)wzSpeechCancel();},true);
+}
+
 function installWilkzeitAssistant(frame){
  if(!accessToken||frame!==familyApp.contentDocument)return;
  const main=frame.querySelector('main'),hero=main?.querySelector(':scope > .hero');
  if(!hero)return;
  let state=wzAssistantStates.get(frame);
- if(!state||state.owner!==calendarOwner){state={owner:calendarOwner,topic:'today',draft:'',open:false};wzAssistantStates.set(frame,state);}
+ if(!state||state.owner!==calendarOwner){state={owner:calendarOwner,topic:'today',draft:'',open:false,title:''};wzAssistantStates.set(frame,state);}
  let panel=main.querySelector(':scope > [data-wz-assistant]');
  if(!panel){
   panel=frame.createElement('section');panel.className='card';panel.dataset.wzAssistant='';
@@ -6055,16 +6156,17 @@ function installWilkzeitAssistant(frame){
   details.open=state.open;input.value=state.draft;
   details.addEventListener('toggle',()=>{if(panel.isConnected)state.open=details.open;});
   input.addEventListener('input',()=>{state.draft=input.value;});
-  panel.querySelector('form').addEventListener('submit',e=>{e.preventDefault();if(!checkIdle())return;state.topic=wzAssistantIntent(input.value);refresh();});
+  panel.querySelector('form').addEventListener('submit',e=>{e.preventDefault();if(!checkIdle())return;const command=wzSpeechCommand(input.value);state.topic=command.topic;state.title=command.title;refresh();});
   for(const key of ['today','calendar','task','meal','medicine','shopping','addCalendar','addTask','addShopping']){
-   const button=frame.createElement('button');button.type='button';button.className='secondary';button.dataset.wzaTopic=key;button.textContent=wzAssistantTopics[key];button.onclick=()=>{state.topic=key;refresh();};panel.querySelector('.wza-topics').append(button);
+   const button=frame.createElement('button');button.type='button';button.className='secondary';button.dataset.wzaTopic=key;button.textContent=wzAssistantTopics[key];button.onclick=()=>{state.topic=key;state.title='';refresh();};panel.querySelector('.wza-topics').append(button);
   }
   hero.after(panel);
  }
+ wzSpeechInstall(frame,panel);
  function refresh(){
   if(!panel.isConnected)return;
   const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-  const rows=wzAssistantAnswer(state.topic,wzAssistantOverview(frame,day)),signature=JSON.stringify([state.topic,rows]);
+  const rows=wzAssistantAnswer(state.topic,wzAssistantOverview(frame,day)),signature=JSON.stringify([state.topic,state.title,rows]);
   const result=panel.querySelector('.wza-result');
   if(result.dataset.signature===signature)return;
   result.dataset.signature=signature;
@@ -6073,10 +6175,10 @@ function installWilkzeitAssistant(frame){
   for(const row of rows){
    const item=frame.createElement('div');item.className='wza-row';
    const label=frame.createElement('strong');label.textContent=row.label;
-   const body=frame.createElement('p');body.textContent=row.value;item.append(label,body);
+   const body=frame.createElement('p');body.textContent=row.value+(row.route?.startsWith('add')&&state.title?'\nVorschlag für Titel: '+state.title:'');item.append(label,body);
    if(row.route){
     const button=frame.createElement('button');button.className='secondary';button.type='button';button.textContent=row.route.startsWith('add')?'Formular öffnen':wzAssistantTopics[row.route]+' öffnen';
-    button.onclick=()=>{if(!wzAssistantNavigate(frame,row.route)){button.textContent='Bereich momentan nicht verfügbar';}};
+    button.onclick=()=>{const title=state.title;wzSpeechCancel();if(!wzAssistantNavigate(frame,row.route)){button.textContent='Bereich momentan nicht verfügbar';return;}if(row.route.startsWith('add')&&title)wzSpeechPrefill(frame,row.route,title);};
     item.append(button);
    }
    result.append(item);
@@ -6951,6 +7053,7 @@ loginForm.addEventListener('submit',async event=>{
  }
 });
 function signOut(message=''){
+ wzSpeechCancel();
  closeFamilyTyping();
  if(galleryPhotoDialog.open)galleryPhotoDialog.close();
  finishFamilyLoading();
